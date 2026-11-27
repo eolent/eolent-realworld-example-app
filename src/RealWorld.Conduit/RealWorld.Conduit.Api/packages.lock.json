@@ -6,7 +6,7 @@
         "type": "Direct",
         "requested": "[0.1.0-alpha.0, )",
         "resolved": "0.1.0-alpha.0",
-        "contentHash": "gpzSK7r+dwbdi+1E33eBx6SiVl+FqXoGJc5l7IkjJsnpKdbN4UU0YcXgu6CtvItrILbmb+h6DvX24cy61GJ+gQ==",
+        "contentHash": "2+O/lOPyiH88aeUPbAiA0zwO8wSmw9u4+ZP0EDP793gYwQAOKiXSbyhkzxgrTDrDu7ZBYQrhTCX3HaC/e6aywQ==",
         "dependencies": {
           "Microsoft.CodeAnalysis.BannedApiAnalyzers": "5.6.0",
           "NetArchTest.Rules": "1.3.2"
@@ -16,7 +16,7 @@
         "type": "Direct",
         "requested": "[0.1.0-alpha.0, )",
         "resolved": "0.1.0-alpha.0",
-        "contentHash": "GezsxCYc/8HpBrHXMccsXeYsGfL8q8LetTLeSiIMM7s1FVjG4+N8koyJV//JzbMsP+eIGBri9yuIRyBNA0A8cw==",
+        "contentHash": "6YbolNHjcve4swkAGrddzLYQnhd5IJZLN0ylBhoqbR9ZOmHuEEQPa934ckm7KVKoPW57jOouIw46qLdpMPY5yg==",
         "dependencies": {
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
           "MessageFormat": "8.0.0"
@@ -26,7 +26,7 @@
         "type": "Direct",
         "requested": "[0.1.0-alpha.0, )",
         "resolved": "0.1.0-alpha.0",
-        "contentHash": "YNpw9+TQMlJe+bhn+vUMibekpyitiSobvsmciNuqRS7t/7x8jrZdFXSUctnCE1l3shidMXSgDdQb1cc7eTSLZQ==",
+        "contentHash": "2WH1jB61MAFucVggI6ouUCRyW9hLeK/SI531EeF99S479+/Jw4v/8BrMzQaz33Jzuhsg1qJ/pScWabugd03z/Q==",
         "dependencies": {
           "Eolent.Kernel": "0.1.0-alpha.0",
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
@@ -132,7 +132,7 @@
         "type": "CentralTransitive",
         "requested": "[0.1.0-alpha.0, )",
         "resolved": "0.1.0-alpha.0",
-        "contentHash": "YdyypGJT3z4AQWFYaSCBGPdSY0lCOvGyVw6AN+M0VlfPPafbbYM/syan/2c5yf9esMae10l811oK4eRdTKhb8Q==",
+        "contentHash": "rQXTUFIsdHgGE4DU8PtQx9pkM5ALDTYBh0VAAdP+OjL5rZuro10VSITA77KF6N8OwX+sXMjUReu7jchyGSsO5g==",
         "dependencies": {
           "Eolent.Kernel": "0.1.0-alpha.0",
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
@@ -145,7 +145,7 @@
         "type": "CentralTransitive",
         "requested": "[0.1.0-alpha.0, )",
         "resolved": "0.1.0-alpha.0",
-        "contentHash": "9sBLSyEypabdVZSIXp0XAUgvsBx5HQDwqRTaytvLaymaNIPBo92Gk7Qw8hSMKRCx1XvdO+h+QKNoShCeZ+IvoA==",
+        "contentHash": "1Vy0u+Uyni/wyZwlS3qslsL548KuZ6MDmJ5iqLUUCMYkAx03u8izD3dwoZ/NkZZpdStT6FZeJE9dty/1rdpYQA==",
         "dependencies": {
           "Eolent.Kernel": "0.1.0-alpha.0",
           "FluentValidation": "12.2.0",

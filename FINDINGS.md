@@ -73,3 +73,29 @@ Places where Eolent's generated code, command line or MCP server, templates or d
 ### 11. The tenants bootstrap requires an administrator e-mail even without the identity module (~2 min)
 - **What happens:** `Tenants:Bootstrap:AdministratorEmail` is "required when the table is empty". It creates a pending administrator invitation that, without the identity module, nobody will ever bind.
 - **Instead:** I set a placeholder `administrator@conduit.invalid`.
+
+## RW2
+
+### 1. A concurrent delete of an unversioned row escapes as a raw EF exception (~15 min)
+- **What happened:** two concurrent `DELETE /api/profiles/{u}/follow` of one pair, run through `ConflictRetry`: the loser's `DELETE` affected 0 rows and `EfUnitOfWork.CommitAsync` threw `Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException`, not `ConcurrencyConflictException`. `ConflictRetry` did not retry it, and the surface answered 500. My own concurrency test found it; the Hurl suite does not.
+- **Where I looked:** the doc of `ConflictRetry` says "A concurrent delete is a conflict too; the next attempt finds no row". It does not say that this holds only for `IVersioned` entities.
+- **Instead:** `Follow` implements `IVersioned` (a `Version` column on a row that is never changed), which makes the kernel map the lost delete. The application layer could not catch the EF exception itself (EF Core is banned there).
+- **Would have helped:** the unit of work mapping every `DbUpdateConcurrencyException` to `ConcurrencyConflictException`, or the docs saying that a deletable entity needs `IVersioned` for this.
+
+### 2. No generator for a join entity or an entity without native endpoints (~10 min)
+- **Looked for:** an `add_entity` option for an entity with two references and a unique pair, and no operations, no permissions, no screens (decision 8: "join entity ..., no native endpoint").
+- **Where:** the `add_entity` schema (fields of scalar types only: no reference type, no unique index, no `--operations none`), the module's `AGENTS.md` ("do it by hand only for what the command cannot do (references, ...)").
+- **Instead:** wrote the Domain class, `IFollowStore`, `FollowModel` and `EfFollowStore`, the registration and the manifest entry by hand, copying the shape of the generated Account files.
+- **Would have helped:** `--field followerId:ref:Account`, `--unique followerId,followeeId` and `--operations none`.
+
+### 3. No `migrations remove` in the command line or MCP server (~8 min)
+- **What happened:** after changing `Follow` I needed to regenerate its (uncommitted) migration. The `eolent` tool offers `migrations add` and `apply` only. Deleting the two files left `HostContextModelSnapshot.cs` holding the old table, so a new `add` would have produced only an `AddColumn`.
+- **Instead:** rebuilt the snapshot from `*_Initial.Designer.cs` (same model, other class header), re-ran `add_migration Follows`, and dropped and recreated the development database, which had the deleted migration applied.
+- **Would have helped:** `eolent migrations remove` (`dotnet ef migrations remove` with the host's project options), and a word in `AGENTS.md` on resetting the development database.
+
+### 4. Which Eolent package documentation applies is not obvious (~5 min)
+- **What happened:** `search_docs` still has no Eolent documents (RW1 finding 1). The XML docs in `~/.nuget/packages/eolent.*` are of another build with the same version `0.1.0-alpha.0` and lack `ConflictRetry`, `UniqueViolationException` and `ConcurrencyConflictException`. The application restores from a repository-local package folder (`packageFolders` in `obj/project.assets.json`), whose XML has them.
+- **Would have helped:** prerelease builds with distinct versions, or the docs served by the MCP server.
+
+### 5. Small: the name of a validation item's pointer (~1 min)
+- `ValidationItem.Required("/x")` takes a pointer, but the property that holds it is `BodyPath`, not `Pointer`. Found by the compiler.

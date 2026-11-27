@@ -97,6 +97,10 @@ public sealed class EfAccountStore : IAccountStore
         => _context.Set<Account>().AsNoTracking().SingleOrDefaultAsync(e => e.Email == email, cancellationToken);
 
     /// <inheritdoc />
+    public Task<Account?> FindByUsernameAsync(string username, CancellationToken cancellationToken)
+        => _context.Set<Account>().AsNoTracking().SingleOrDefaultAsync(e => e.Username == username, cancellationToken);
+
+    /// <inheritdoc />
     public Task<bool> UsernameTakenAsync(string username, Guid? except, CancellationToken cancellationToken)
         => _context.Set<Account>().AnyAsync(e => e.Username == username && (except == null || e.Id != except), cancellationToken);
 

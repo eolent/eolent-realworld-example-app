@@ -6,7 +6,7 @@
         "type": "Direct",
         "requested": "[0.1.0-alpha.0, )",
         "resolved": "0.1.0-alpha.0",
-        "contentHash": "gpzSK7r+dwbdi+1E33eBx6SiVl+FqXoGJc5l7IkjJsnpKdbN4UU0YcXgu6CtvItrILbmb+h6DvX24cy61GJ+gQ==",
+        "contentHash": "2+O/lOPyiH88aeUPbAiA0zwO8wSmw9u4+ZP0EDP793gYwQAOKiXSbyhkzxgrTDrDu7ZBYQrhTCX3HaC/e6aywQ==",
         "dependencies": {
           "Microsoft.CodeAnalysis.BannedApiAnalyzers": "5.6.0",
           "NetArchTest.Rules": "1.3.2"

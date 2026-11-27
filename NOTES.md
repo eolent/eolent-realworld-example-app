@@ -79,3 +79,35 @@ Those tests cover the rules of decisions 4 to 7 that the Hurl files do not reach
 - The audited read of e-mail (see Deviations).
 - Articles, comments, profiles, tags, favorites and follows (RW2 and later), with `.RetriesOnConflict()` on their native updates.
 - The web project (later stages).
+
+## RW2: profiles and follows (2026-11-27)
+
+**State.** `oracle` (all four files: `auth`, `errors_auth`, `profiles`, `errors_profiles`): 56 requests pass. `dotnet build` (warnings as errors), `dotnet test` (architecture 6, module 32, host 34) and `--manifests=check` pass. `dev/up.sh` and `dev/down.sh` run twice in a row without error.
+
+### How it is built
+
+- **`Follow`** (Domain): a join entity written by hand (not `add_entity`, which would have made native endpoints and permissions; decision 8 wants none). One row per (tenant, follower, followee): unique index `ux_conduit_follows_pair`, a second index by followee, foreign keys to `conduit_accounts` (inside the module), and a check constraint that nobody follows themselves. Listed in `module.json` as a tenant-scoped, audited entity; the audit entry holds only the two ids. Migration `Follows` (`add_migration`).
+- **`Follow` is `IVersioned`**, although a follow is never changed: see FINDINGS RW2-1. Without a version, two concurrent unfollows of one pair made the loser's delete a raw `DbUpdateConcurrencyException` (500). With it, the kernel reports `ConcurrencyConflictException`, `ConflictRetry` repeats the use case, and the next attempt finds nothing to delete.
+- **`ProfileService`** (Application) holds the rules, so a later native surface can call it:
+  - `GetAsync`: public. `following` is a query of the join table for the caller, false for an anonymous caller and for one's own profile.
+  - `FollowAsync` / `UnfollowAsync`: 401 without a caller, 404 for an unknown username, **422 `{"errors":{"profile":["is invalid"]}}` for oneself** (the brief allows only the three RealWorld words; "is invalid" fits). Both are idempotent: following twice keeps one row, unfollowing what one does not follow answers 200 with `following: false`. A concurrent duplicate follow hits the unique index and is treated as success.
+  - No permission is checked: the brief's table has no follow permission, and a follow changes only the caller's own relations. Being an authenticated account is the rule.
+- **Surface** (`RealWorldProfileEndpoints`): `GET /api/profiles/{username}` declares nothing (public read on purpose; a token, when sent, is read for `following`); `POST` and `DELETE /api/profiles/{username}/follow` declare `RequireAuthenticatedCaller()`. Follow and unfollow run through `ConflictRetry` like `PUT /api/user`; an exhausted retry is the same 503 `server: is busy, try again`. The error branch of RW1 already named `/api/profiles/...` the resource `profile`.
+- **Usernames are matched exactly** (case-sensitive), as in RW1's uniqueness rule.
+
+### Tests of this stage
+
+- `ProfileServiceTests` (module, in memory): anonymous read never follows; the profile record has no e-mail or secret; `following` per caller and in one direction; follow twice / unfollow twice; no self-follow (and no commit); 404 for all three use cases; 401 without a caller.
+- `ProfileTests` (host, real database):
+  - an anonymous read has exactly `username, bio, image, following` and no e-mail;
+  - `following` per caller (follower with `Bearer`, another account, the followee itself);
+  - self-follow and self-unfollow are 422 in the RealWorld shape, and no row is written;
+  - unknown account: 404 `profile: not found` for anonymous read, read, follow and unfollow;
+  - six concurrent follows and six concurrent unfollows of one pair, three rounds: all 200, one row, then none;
+  - **security pipeline guard**: every route under `/api/` but not `/api/v1/`, except an explicit list of public ones (`POST /api/users`, `POST /api/users/login`, `GET /api/profiles/{username}`), answers an anonymous request with 401 `token: is missing`. A new endpoint that forgets `RequireAuthenticatedCaller` fails this test.
+- They need the PostgreSQL of `dev/up.sh` (or `REALWORLD_TEST_POSTGRES`), as in RW1.
+
+### Left
+
+- As in RW1: the audited read of e-mail; articles, comments, tags, favorites and the feed (which will read `conduit_follows` by follower); the web project.
+- No native API for profiles or follows yet (none is asked for); `ProfileService` is ready for one.

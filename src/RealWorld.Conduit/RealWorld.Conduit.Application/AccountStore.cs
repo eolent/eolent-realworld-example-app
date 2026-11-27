@@ -37,6 +37,9 @@ public interface IAccountStore
     /// <summary>The account with this (normalised) e-mail address, untracked, or null.</summary>
     Task<Account?> FindByEmailAsync(string email, CancellationToken cancellationToken);
 
+    /// <summary>The account with exactly this username, untracked, or null.</summary>
+    Task<Account?> FindByUsernameAsync(string username, CancellationToken cancellationToken);
+
     /// <summary>Whether another account than <paramref name="except"/> has this username.</summary>
     Task<bool> UsernameTakenAsync(string username, Guid? except, CancellationToken cancellationToken);
 

@@ -37,6 +37,8 @@ public sealed class AccountServiceTests
 
         public Task<Account?> FindByEmailAsync(string email, CancellationToken cancellationToken) => Task.FromResult(Rows.SingleOrDefault(r => r.Email == email));
 
+        public Task<Account?> FindByUsernameAsync(string username, CancellationToken cancellationToken) => Task.FromResult(Rows.SingleOrDefault(r => r.Username == username));
+
         public Task<bool> UsernameTakenAsync(string username, Guid? except, CancellationToken cancellationToken) => Task.FromResult(Rows.Any(r => r.Username == username && r.Id != except));
 
         public Task<bool> EmailTakenAsync(string email, Guid? except, CancellationToken cancellationToken) => Task.FromResult(Rows.Any(r => r.Email == email && r.Id != except));

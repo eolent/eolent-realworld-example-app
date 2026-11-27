@@ -93,6 +93,12 @@
         "passwordHash"
       ],
       "description": "A person who writes on Conduit: username, e-mail address, bio, image, the hash of the password and the moderator flag. Made by registration only."
+    },
+    {
+      "name": "Follow",
+      "tenancy": "tenantScoped",
+      "auditing": true,
+      "description": "One account following another (a join table, one row per pair). Written by the profile use cases of the RealWorld surface; no native endpoint."
     }
   ],
   "errors": [
