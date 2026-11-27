@@ -42,7 +42,7 @@ export function ProfilePage(props: { readonly username: string; readonly favorit
                 <>
                   <img src={avatarOf(profile.data.image)} className="user-img" alt="" />
                   <h4>{profile.data.username}</h4>
-                  {profile.data.bio ? <p>{profile.data.bio}</p> : null}
+                  <p>{profile.data.bio ?? ""}</p>
                   <ErrorList messages={errors} />
                   {mine ? (
                     <Link to="/settings" className="btn btn-sm btn-outline-secondary action-btn" activeProps={{}}>

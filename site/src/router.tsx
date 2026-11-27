@@ -23,6 +23,14 @@ export function homeSearch(search: Record<string, unknown>): HomeSearch {
   const page = parsePage(search.page);
   return { ...(search.feed === "following" ? { feed: "following" as const } : {}), ...(page > 1 ? { page } : {}) };
 }
+export interface AuthSearch {
+  readonly redirect?: string;
+}
+/** The search of the sign-in and sign-up pages: `redirect`, a path of this site to return to (one slash, no scheme); anything else is dropped, so it never leads off the site. */
+export function authSearch(search: Record<string, unknown>): AuthSearch {
+  const target = search.redirect;
+  return typeof target === "string" && /^\/(?![\/\\])/.test(target) && !/[\u0000-\u001f]/.test(target) ? { redirect: target } : {};
+}
 export function pageSearch(search: Record<string, unknown>): PageSearch {
   const page = parsePage(search.page);
   return page > 1 ? { page } : {};
@@ -49,8 +57,18 @@ const tagRoute = createRoute({
     return <HomePage key={tag} feed={undefined} tag={tag} page={search.page ?? 1} />;
   },
 });
-const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: "/login", component: () => <AuthPage key="login" mode="login" /> });
-const registerRoute = createRoute({ getParentRoute: () => rootRoute, path: "/register", component: () => <AuthPage key="register" mode="register" /> });
+const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: "/login",
+  validateSearch: authSearch,
+  component: function Login() {
+    return <AuthPage key="login" mode="login" redirect={loginRoute.useSearch().redirect} />;
+  },
+});
+const registerRoute = createRoute({ getParentRoute: () => rootRoute, path: "/register",
+  validateSearch: authSearch,
+  component: function Register() {
+    return <AuthPage key="register" mode="register" redirect={registerRoute.useSearch().redirect} />;
+  },
+});
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: SettingsPage });
 const newArticleRoute = createRoute({ getParentRoute: () => rootRoute, path: "/editor", component: () => <EditorPage /> });
 const editArticleRoute = createRoute({

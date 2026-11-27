@@ -96,6 +96,7 @@ function CommentCard(props: { readonly comment: Comment; readonly user: User | n
 function Comments(props: { readonly slug: string; readonly user: User | null; readonly signedIn: boolean }): ReactNode {
   const client = useClient();
   const queries = useQueryClient();
+  const here = `/article/${props.slug}`;
   const [body, setBody] = useState("");
   const [errors, setErrors] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -157,7 +158,8 @@ function Comments(props: { readonly slug: string; readonly user: User | null; re
           </form>
         ) : (
           <p>
-            <Link to="/login">Sign in</Link> or <Link to="/register">sign up</Link> to add comments on this article.
+            {/* with the way back to this article: the navbar's Sign in stays the page's only link to the bare /login */}
+            <Link to="/login" search={{ redirect: here }}>Sign in</Link> or <Link to="/register" search={{ redirect: here }}>sign up</Link> to add comments on this article.
           </p>
         )}
         {comments.isPending ? (

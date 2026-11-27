@@ -278,3 +278,8 @@ Places where Eolent's generated code, command line or MCP server, templates or d
 - **Licence list.** The brief asks for a row in the licence list the application ships, and the template ships none (RW5 noted it too). `site/THIRD-PARTY.md` is the first.
 - **Active class.** TanStack Router puts `active` on every `Link` whose route matches, and the feed toggle needs its own rule; `activeProps={{}}` turns that off. This is not Eolent's, but the kit's web project never meets it because `@eolent/shell` owns its links.
 - **Docs.** `search_docs` now has the Eolent documents (`eolent-docs/...`), unlike RW1 to RW5. They were searched for CORS, custom error shapes and non-kit frontends, and have nothing on them.
+
+## RW7: the public site, second half
+
+### 1. Nothing new from Eolent was needed (~0 min)
+The second half is all `site/`, which RW6 built outside the kit (RW6-1). This stage's three fixes were the site's own markup and routing, so no Eolent tool, template or document was consulted and none was missing. Finding RW6-1 still stands: a non-kit frontend has no generator, so every page of this half was written by hand in RW6.
