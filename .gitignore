@@ -16,3 +16,5 @@ deploy/backups/
 .dev/
 # The public site: a build by hand (dev/site-up.sh serves .dev/site-dist)
 site/dist/
+deploy/nuget-feed/*.nupkg
+deploy/.check/

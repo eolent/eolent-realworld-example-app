@@ -283,3 +283,32 @@ Places where Eolent's generated code, command line or MCP server, templates or d
 
 ### 1. Nothing new from Eolent was needed (~0 min)
 The second half is all `site/`, which RW6 built outside the kit (RW6-1). This stage's three fixes were the site's own markup and routing, so no Eolent tool, template or document was consulted and none was missing. Finding RW6-1 still stands: a non-kit frontend has no generator, so every page of this half was written by hand in RW6.
+
+## RW8: the stack in Compose
+
+### 1. The deploy kit has room for one frontend only (~15 min)
+
+- **Looked for:** how to serve a second frontend (the public site) beside the web project in `deploy/`. Looked in the template's `compose.yaml`, `web/Dockerfile`, `web/Caddyfile`, `DEPLOYMENT.md`, and `search_docs` for "deploy", "caddy" and "site".
+- **Found:** the public service is built from `web/` and nothing else. No guide says where a second static frontend or a second address goes.
+- **Did instead:** wrote `deploy/public/` (one Caddy image that builds both, with two site blocks). The service keeps its name, so the template's `restore.sh` still works.
+
+### 2. The template's Caddy health check never turns healthy here (~5 min)
+
+- **What happened:** `wget http://localhost:2019/config/` in the `caddy:2-alpine` container went to `::1`, where Caddy's admin endpoint (`localhost:2019`) did not answer. The container stayed `unhealthy` and `docker compose up --wait` failed.
+- **Where:** on this machine (Docker 29, Compose v5). Without `--wait`, nothing notices.
+- **Did instead:** pointed the check at `127.0.0.1`.
+
+### 3. The image cannot get the Eolent packages without a change to the solution's restore (~10 min)
+
+- **Template's way:** for packages that are not on nuget.org, the `Dockerfile` and `DEPLOYMENT.md` expect a `.nuget-feed` folder plus a `nuget.config` that names it, inside the solution.
+  - A committed `nuget.config` that names a folder fails every restore where the folder is missing.
+  - Nothing in the command line or the MCP server makes the folder.
+- **Did instead:** a named build context `nuget-feed` (an empty `FROM scratch` stage that compose overrides). `deploy/check.sh` fills it from the local NuGet cache.
+- **Would help:** a command such as `eolent packages export <folder>`, or the template doing this itself.
+
+### 4. `DEPLOYMENT.md` and `.env.example` assume the identity module and an external provider (~15 min)
+
+- **What happened:** an application without the identity module had to rewrite the steps about the identity provider, the tenant bootstrap variables, the checklist and the troubleshooting table by hand.
+  - The variables are `AUTHENTICATION_*`, `TENANT_*`, `HOST_OPERATOR_*` and `WEB_CLIENT_ID`.
+  - RW1 had already changed the compose environment.
+- **Would help:** a template option (or sections marked per module) for an application that issues its own tokens.

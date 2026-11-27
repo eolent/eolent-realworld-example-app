@@ -407,3 +407,50 @@ RW6 had already built every page (see its "Deviation: the whole site"), so this 
 ### Left
 
 - As in RW6: the site is not in `deploy/`; the audited read of e-mail by moderators; per-row audit entries for cascaded deletes.
+
+## RW8: the stack in Compose, and the README (2026-11-27)
+
+### How it is built
+
+- **One public image for two frontends.** `deploy/public/` holds a Dockerfile and a Caddyfile. The Dockerfile builds `site/` (with `VITE_API_URL=/api`) and `web/`, and puts both into one Caddy image.
+  - The Caddyfile has two site blocks. `SITE_ADDRESS` serves the Conduit site and `ADMIN_ADDRESS` (default `:8081`) serves the admin.
+  - Both proxy `/api/*` and `/openapi/*` to the host and answer 404 for `/health`.
+  - So one address serves the site and `/api`: same origin, no CORS (`Site:Origins` stays Development only).
+  - The compose service keeps the name `caddy` and the profile `web`, so the template's `restore.sh` (which stops `host caddy`) still works.
+  - `web/Dockerfile` and `web/Caddyfile` are kept as the admin-only image, and their header says the stack does not use them.
+  - Why: the template's `deploy/` has one public slot (the web project). A path prefix for the admin (`/admin/`) would need a base path in the kit's shell and router. A second address needs nothing in either frontend.
+- **The site's CSP** allows what `index.html` loads as the frontend specification does: the Ionicons stylesheet from cdnjs, and the fonts from Google Fonts. It allows images from anywhere (`img-src * data:`), because avatars and article images are URLs that people give. Scripts and `connect-src` are `'self'` only.
+- **Migrations at start** come from the template's `migrate` service (the host image with `--migrate`). The host waits for it with `service_completed_successfully`, and Caddy waits for the host's health check.
+- **The Eolent packages in the image.** They are not on nuget.org, and the template's answer (a `.nuget-feed` folder plus a `nuget.config` inside the solution) would change every developer's restore. Instead:
+  - The host `Dockerfile` has an empty stage `nuget-feed` (`FROM scratch`). It restores with `--source /nuget-feed --source https://api.nuget.org/v3/index.json`.
+  - Compose replaces that stage with the named build context `NUGET_FEED` (default `deploy/nuget-feed/`, whose `*.nupkg` files are gitignored).
+  - `deploy/check.sh` fills a throwaway folder from `~/.nuget/packages/eolent.*`. The lock-file mode is unchanged.
+- **Secrets.** Compose stops at configuration time (`${VAR:?}`) when any of these is missing:
+  - `POSTGRES_PASSWORD`, `CONDUIT_SIGNING_KEY`, `CONDUIT_MODERATOR_EMAIL`, `CONDUIT_MODERATOR_PASSWORD`, and `SITE_ADDRESS`.
+  - The Production host's `StartupChecks` adds its own checks on the key and the password, as before.
+  - `.env.example` has every secret empty.
+- **`deploy/check.sh`:**
+  - **Project and secrets.** It uses the project `realworld-check`, with `--env-file deploy/.check/check.env`: `.env.example` with throwaway values from `openssl rand`. The folder is mode 700 and is removed at the end.
+  - **Ports.** 127.0.0.1:18080 (site and API), 18081 (admin) and 18443.
+  - **Steps:**
+    1. `config -q`, and a refused `config` for each missing secret;
+    2. `down -v`, then `up -d --build --wait`;
+    3. probes of the site, a deep link, both APIs, the admin, the hidden `/health`, and the host's `/health/ready`;
+    4. `HOST=http://127.0.0.1:18080 oracle --running`, or `hurl` with `HURL_DIR` when there is no harness.
+  - **Cleanup.** A trap on EXIT prints the last logs on failure and runs `down -v --remove-orphans`.
+  - **Images.** The images tagged `check` are kept as a build cache.
+- **Caddy's health check** calls `127.0.0.1:2019`, not `localhost`. busybox `wget` tried `::1` first, where the admin endpoint does not listen, so the template's check stayed unhealthy and `up --wait` failed (FINDINGS RW8 2).
+- **`NOTICE`** (root) carries the MIT notice of the two RealWorld assets. The built site ships a copy as `site/public/NOTICE.txt`, next to them. The pinned commit was given without its `LICENSE` file, so the notice names the project and its authors and does not quote a copyright line it cannot show.
+- **`README.md`** replaces the template's. `DEPLOYMENT.md` and `AGENTS.md` (the paragraph about this application) are adapted: no identity provider, the moderator bootstrap, the two addresses, and the package folder.
+
+### Tests of this stage
+
+- `deploy/check.sh`: PASS, with all 13 Hurl files green through Caddy against the Production host. It also passed while `dev/up.sh` was running, followed by `oracle --running` against the development host (13 green).
+- A forced failure (`CHECK_START_TIMEOUT=1`) exits 1 and leaves no container, volume or `deploy/.check/`.
+- `dotnet build`, `dotnet test` (6, 74, 61), `--manifests=check`, and the site's typecheck and 60 tests pass. `oracle` (13 files) is green.
+
+### Left
+
+- The template's backup scripts have not run against this stack.
+- The admin on a second port is plain http unless `ADMIN_ADDRESS` is a domain.
+- As before: the audited read of e-mail by moderators, and per-row audit entries for cascaded deletes.
