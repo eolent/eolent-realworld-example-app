@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>RealWorld.Conduit.Infrastructure</RootNamespace>
+    <Description>The Conduit module's store over EF Core: its tables.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Eolent.Kernel.Data" />
+    <PackageReference Include="Eolent.Architecture" PrivateAssets="all" ExcludeAssets="compile;runtime" />
+    <ProjectReference Include="..\RealWorld.Conduit.Application\RealWorld.Conduit.Application.csproj" />
+    <ProjectReference Include="..\RealWorld.Conduit.Contracts\RealWorld.Conduit.Contracts.csproj" />
+    <ProjectReference Include="..\RealWorld.Conduit.Domain\RealWorld.Conduit.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

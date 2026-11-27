@@ -1,0 +1,126 @@
+# AGENTS.md
+
+Guidance for AI coding agents (and humans) working in this solution. It is an application built on [Eolent](https://github.com/eolent/eolent), the open-source modular framework for multi-tenant business applications. The specification, the architecture decisions (ADRs), and the product and data designs (PRDs and ERDs) of Eolent live in that repository; **when this code and the specification disagree, the specification wins.**
+
+## This application (read first)
+
+RealWorld ("Conduit") on Eolent. It **deviates from the template** in ways the rest of this file does not describe: the identity module is not installed (accounts are the `Account` entity of the Conduit module; the host issues and validates its own HS256 tokens, `Authorization: Token <jwt>` or `Bearer <jwt>`, see `src/RealWorld.Host/AccessTokens.cs`); there is exactly one tenant (`Tenants:Bootstrap` with a fixed `Id`, used as `TenancyOptions.FixedTenantId`); the composition is in `src/RealWorld.Host/RealWorldHost.cs` so the tests build the same host; outside Development the host refuses to start without good secrets (`StartupChecks`). The sections below about `Authentication:Authority`, identity providers, users, roles and host operators do not apply. Start and stop it with `dev/up.sh` and `dev/down.sh`; `tests/RealWorld.Host.Tests` need the PostgreSQL of `dev/up.sh` (or `REALWORLD_TEST_POSTGRES`). `NOTES.md` is the log of decisions, `FINDINGS.md` what Eolent did not provide.
+
+## Layout
+
+```
+RealWorld.slnx                    the solution
+Directory.Build.props             shared settings (warnings are errors: the layer rules are enforced through them)
+Directory.Packages.props          every package version, only here; the Eolent packages share one version
+src/RealWorld.Host/               the host: wiring of modules, tenancy, authorization, data, audit, localization
+src/RealWorld.<Module>/           one folder per module, five layer projects each (added with the eolent-module template)
+tests/RealWorld.Architecture.Tests/   the architecture rules applied to this solution
+```
+
+## The `eolent` command line and its MCP server
+
+`eolent module add`, `eolent entity add` and `eolent migrations add` (all with `--dry-run` and `--json`) do the scaffolding; do not copy files by hand. `.mcp.json` registers `eolent mcp`, the development-time MCP server, for agent clients that read it: tools to list the modules and manifests, search the documents, and run those commands. The tool beside each command:
+
+| Command | MCP tool |
+|---|---|
+| `eolent new <Name> [--web]` | `new_application` |
+| `eolent module add <Name> --entity <Entity> [--field ...] [--ui]` | `add_module` (`fields` for the first entity's fields) |
+| `eolent entity add <Entity> --module <Module> [--field ...] [--ui]` | `add_entity` |
+| `eolent migrations add <Name>` | `add_migration` |
+| `eolent migrations apply` | `apply_migrations`, **only** when the server is started with `eolent mcp --allow-database` (off by default: without it the tool is not in the list; ask the person to run the command) |
+| `eolent web add` | `add_web_project` |
+| `eolent web sync` | `sync_web_client` |
+
+A guide that names a command means the tool beside it, with the same options (`dryRun` is `--dry-run`).
+
+## Add a module
+
+```bash
+dotnet new install Eolent.Templates
+dotnet new eolent-module -n Billing --entity Invoice --plural Invoices --prefix RealWorld --external true
+dotnet restore
+```
+
+(`eolent module add Billing --entity Invoice --field name:string:required --field total:decimal` does all of this, wires the host and gives the first entity its fields; the MCP tool is `add_module`. `--external true` means a module with the application's own prefix, outside the `Eolent.` namespace: its projects are `RealWorld.Billing.*` and use the Eolent packages. Without it the module is one of the eolent-dotnet repository itself, with the prefix `Eolent`.)
+
+It creates `src/RealWorld.Billing/` and `tests/RealWorld.Billing.Tests/` and adds them to the solution. Then: reference `RealWorld.Billing` from `src/RealWorld.Host`, add `using RealWorld.Billing.Api;`, `modules.AddModule(new BillingModule());` and `app.MapEolentBilling();` to `Program.cs` where it says so, and read the module's own `AGENTS.md`. Commit the `packages.lock.json` files that the restore creates.
+
+Write the PRD and the ERD of a module before its code (the hub's `docs/prd/` and `docs/erd/` show how) and name tests after the PRD requirement they check.
+
+## Health, logs and telemetry
+
+`/health/live` (the process answers) and `/health/ready` (the database answers and no migration is pending) need no token and show only a status and reason codes. In Production the console logs JSON (`appsettings.Production.json`) and every line written during a request carries its `TraceId`, the one the problem details quote. Telemetry is off until `OTEL_EXPORTER_OTLP_ENDPOINT` is set (then traces and metrics of requests, outgoing HTTP calls and the database are exported over OTLP; `OTEL_SERVICE_NAME` renames the service).
+
+## Database, migrations and the image
+
+The application owns its migrations. `eolent migrations add Initial` (MCP tool `add_migration`, name `Initial`) writes the first one (it needs the `dotnet-ef` tool; `Microsoft.EntityFrameworkCore.Design` is a design-time reference of the host and the files it writes are generated code to the analyzers); commit them and the `packages.lock.json` files. `eolent migrations apply` (MCP tool `apply_migrations`, only with `eolent mcp --allow-database`) or `dotnet run --project src/RealWorld.Host -- --migrate` applies them and exits (0 when the schema is current, 1 with the reason). In Development the host applies the migrations itself as soon as there is one and builds the tables from the model while there is none: **a database that the model made cannot be migrated**, drop it once after adding the first migration. The `Dockerfile` builds the image (`docker build -t realworld-host .`; it runs as an unprivileged user on port 8080 with `ASPNETCORE_ENVIRONMENT=Production`, and `docker run ... realworld-host --migrate` migrates). `deploy/compose.yaml` runs the application on one machine: `postgres` (not published), `migrate` (the image with `--migrate`, which must finish before the host starts), `host` (not published) and `caddy`, the only public service, built from `web/Dockerfile` (the web project as static files, TLS for `SITE_ADDRESS`, the proxy of `/api` and `/openapi` to the host; `/health` is not routed). Copy `deploy/.env.example` to `deploy/.env`, fill it in (it holds secrets and is not committed) and run `docker compose up -d --build` in `deploy/`; the first tenant and its administrator come from the `TENANT_*` variables. `eolent web add` (MCP tool `add_web_project`) creates `web/` if the application has none; without a `web/` folder remove `COMPOSE_PROFILES=web` from `deploy/.env` and `up` starts the database, the migrations and the host only. **Backup and restore** (run from `deploy/` on the machine, with `bash` because the files may not be executable after generation): `bash backup.sh [--to <folder>] [--keep <days>]` writes a `pg_dump` (custom format) with a manifest and a checksum, from one snapshot, while the application runs; `bash restore-drill.sh [<dump>]` restores the newest dump into a scratch database and says PASS or FAIL (run it on a schedule: a backup that was never restored is a hope); `bash restore.sh <dump>` is the recovery: it stops the host, drops and recreates the database after you type its name (`--yes` for a script), restores, migrates and starts the host. Copies off the machine, point-in-time recovery and encryption are yours to add. The step by step guide (prerequisites, the first migration, `.env`, the first tenant, upgrades, backups on a schedule, a checklist, what to do when something is wrong) is [DEPLOYMENT.md](DEPLOYMENT.md); the design is in `docs/plans/deployment-kit.md` of eolent-dotnet.
+
+## Rules (the architecture tests fail a pull request that breaks them)
+
+- A module has five projects: Domain, Contracts, Application, Infrastructure, Api. Layers depend inward only (Domain and Contracts on nothing, Application on Domain and Contracts, Infrastructure on those, Api on Application, Infrastructure and Contracts).
+- A module uses another module through its **Contracts** project only, and lists it under `dependencies` in its `module.json` (ADR 0009). Never read another module's tables, never put a foreign key across modules.
+- Each layer bans namespaces (Domain: no EF Core, no ASP.NET Core, no HTTP; Application: no EF Core, no ASP.NET Core; and so on): see the `BannedSymbols.txt` files of the `Eolent.Architecture` package. The compiler reports a banned namespace used in an expression as `RS0030`; the architecture tests also check the compiled types.
+- A module's data is tenant-scoped (`ITenantScoped`) unless its manifest says otherwise; never write `TenantId` yourself and never bypass the tenant filter.
+- Entities that are changed need a version (`IVersioned`) and endpoints that change them check `If-Match`; creating endpoints that may be repeated are idempotent. The module template shows all of it.
+
+## Configure before the host runs
+
+- **Authentication**: set `Authentication:Authority` and `Authentication:Audience` (appsettings or environment) to your identity provider. The host validates its bearer tokens and fails at startup without them. The provider's `sub` can be any string: the identity module maps `(iss, sub)` to the person's principal in the tenant that the token's `tenant_id` claim names (a UUID), and the kernel sees the principal's id as `sub`. A token with no `tenant_id` is a host operator's; one with a `tenant_id` that is not a UUID, and an agent token, get no access. The claim names are `Identity:Claims` (defaults `iss`, `sub`, `tenant_id`, `email`, `email_verified`, `name`); a provider that does not put the tenant into its tokens needs a claim mapping (an action or a token enrichment at the provider).
+- **Tenants**: they live in the database, managed by the tenants module (`/api/v1/tenants`, host operators only). The first one of a new installation comes from `Tenants:Bootstrap` (`Enabled`, `Slug`, `Name`, `AdministratorEmail`, optionally `Id`): it is created at startup when the tenants table is empty, after the migrations, and a bad value stops the host with the setting named. The directory caches tenants for `Tenants:DirectoryCacheDuration` (10 s by default), so a suspension reaches another instance within that time.
+- **Users, roles and host operators**: the identity module keeps them in the database (`/api/v1/users`, `/api/v1/roles`, `/api/v1/host/operators`, `/api/v1/host/roles`). A new tenant gets its administrator role and, when `Tenants:Bootstrap:AdministratorEmail` (or the administrator of `POST /api/v1/tenants`) names one, an **invitation**: the person signs in at the identity provider with that address, **verified**, and is bound to the invitation (an unverified address never binds). The first host operator of a new installation comes from `Identity:Bootstrap:HostOperators` (a list of `Issuer`, `Subject`, `DisplayName`; the `iss` and `sub` of the operator's token): they are created at startup while no operator exists, with the host administrator role (every host permission); it is allowed in Production, and later operators are invited through the API. `Identity:AutoProvision` (off in `appsettings.json`, on in `appsettings.Development.json`: it is safe there only because the host accepts the one provider named in `Authentication:Authority`, and anybody who can sign in at that provider with a tenant claim gets a user, so do not point a development host at a provider that other people can register at) lets a person with a valid token of a tenant and no invitation in as a user with no role, at most `Identity:AutoProvisionLimitPerMinute` (60) per tenant per minute per instance; leave it off in production. The host accepts only identity providers whose address verification you trust (one provider per deployment). **`Identity:Seed` and `Identity:Issuers` are for tests and samples and the host refuses to start with them in Production.** Settings and feature overrides are in memory.
+- **Database**: `APP_CONNECTION` is the PostgreSQL connection string. The host creates the tables from the model for development; an application owns migrations (`docs/data-layer.md` in the eolent-dotnet repository).
+
+## The web project
+
+`eolent new <Name> --web` (tool `new_application` with `web`; or `eolent web add`, tool `add_web_project`, in an existing application) creates `web/`: a Vite and React application on the Eolent kit (`@eolent/shell`, `core`, `ui`, `api-client`) that signs the person in at your identity provider (authorization code with PKCE), asks the host what the person may do and shows the modules registered in `web/src/modules/index.ts`. Its typed client comes from the host's OpenAPI description: `eolent web sync` (tool `sync_web_client`) has the host write `web/openapi/v1.json` (`dotnet run --project src/<Name>.Host -- --openapi=<file>`, no database needed) and generates the types (`npm run api:generate`); commit both. Settings are in `web/.env.local` (see `web/.env.example`). Screens for an entity: `eolent entity add <Entity> --module <Module> --field name:type ... --ui` (tool `add_entity` with `ui`; and `eolent module add <Name> --entity <Entity> --ui`, tool `add_module` with `ui`) also writes, in `web/src/modules/<module>/`, the page of the entity (list, create form, detail with `If-Match`, field errors under their fields, permissions on the buttons), its texts (`<entity>.messages.ts`, English and the fixed Czech words) and its tests, and registers them in `web/src/modules/index.ts`; run `eolent web sync` afterwards so the page is typed against the host's API, then `npm run typecheck` and `npm test` in `web/`. The files are ordinary code: edit them (a re-run refuses to overwrite one that differs). The generated forms check the rules of their fields in the browser before they send (required, the longest text, whole numbers and numbers, e-mail addresses, identifiers: the same `--field` declarations the backend's validators come from; a change checks only the fields it sends), and the backend's refusals are shown as before. The header names the tenant (`tenantName` of `GET /api/v1/me/access`) and the person's menu (avatar, name, tenant, language and theme, Sign out) is in it.
+
+### Sign in in production
+
+The web project signs in with `oidc-client-ts` (authorization code with PKCE, no client secret). Settings (`web/.env.local` or the build environment): `VITE_AUTHORITY` (the issuer), `VITE_CLIENT_ID`, `VITE_SCOPE`. At your provider the application is a **public client** (a user-agent or SPA application, no secret) with the redirect URI `https://<your host>/callback` and the post-logout redirect URI `https://<your host>` (the origin, without a path: the application sends `window.location.origin`, and a provider that does not know the exact address refuses the sign-out; the reference setup registers the origin of each redirect URI).
+
+- **Scopes:** `openid profile email`, the scope that puts your API's audience into the access token (ZITADEL: `urn:zitadel:iam:org:project:id:<project id>:aud`), and `offline_access`.
+- **The session renews itself** with a refresh token (`offline_access`): the provider must allow the refresh token grant for the application. Without it the session ends when the access token expires and the person sees "Your session has ended" and signs in again.
+- **Where the tokens live:** in the browser's `sessionStorage`, so a reload keeps the session and a new tab asks to sign in again (a click, while the provider's own session lasts). Any script that runs in the page can read them: keep the page free of injected script (a Content-Security-Policy, no untrusted dependencies).
+- **Lifetimes and rotation at your provider:** keep the access token short (an hour), give the refresh token an idle and an absolute lifetime, and switch on **rotation at every use** (the old refresh token then stops working). At ZITADEL v4.20.6 (checked against the reference setup) a refresh token is rotated at every use and a used one is refused, but a refused reuse does **not** end the chain (the newer token keeps working): a stolen token that is used after the person's own renewal is refused, one used first is not detected. A provider without rotation is not a place for a refresh token in a browser: leave `offline_access` out and accept that the session ends with the access token, or put a backend in front that holds the tokens.
+- **When the host refuses the token** (revoked, a changed tenant, a removed user) the application drops it and shows "Your session has ended", and the sign-in returns to the page the person was on.
+- There is no token picker or test token in the web project: it exists only for the reference provider's scripts (`deploy/reference-idp/login.sh`), never in a browser.
+
+## Run it locally
+
+You need an application (this one, from `dotnet new install Eolent.Templates` and `dotnet new eolent-saas -n <Name>`, or `eolent new <Name>`), a PostgreSQL database, an identity provider and a first tenant. The quickest way is the **reference identity provider** (a local ZITADEL that gives every token the `tenant_id` claim):
+
+```bash
+git clone https://github.com/eolent/eolent-dotnet && cd eolent-dotnet/deploy/reference-idp   # Docker, curl, jq and openssl are needed
+IDP="$PWD"; ./up.sh && ./bootstrap.sh     # about a minute the first time; prepares the tenant Acme, admin@acme.test and a host operator
+docker run -d -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=app_dev -p 5432:5432 postgres:17-alpine
+export $(./host-env.sh)                   # issuer, audience, the first tenant and its administrator's invitation, the host operator, AutoProvision off
+cd <this application's folder> && ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/RealWorld.Host     # listens on http://localhost:5000
+# in another terminal:
+TOKEN=$("$IDP/login.sh" admin@acme.test)      # IDP is the deploy/reference-idp folder from above
+curl -H "Authorization: Bearer $TOKEN" http://localhost:5000/api/v1/me/access     # the administrator holds every permission
+```
+
+The first sign-in of `admin@acme.test` binds the invitation that `Tenants:Bootstrap` created, by the verified e-mail. Anyone else needs an invitation from that administrator (`POST /api/v1/users`). Another tenant: a host operator creates it (`POST /api/v1/tenants`, which returns the id), then `./add-tenant.sh <id> "Name" admin@name.test` creates its organisation. The passwords are in `deploy/reference-idp/.stack/secrets/users.tsv`. **It is for local use only**; see its README for what it loosens.
+
+With **your own provider**: `Authentication:Authority` is its issuer URL and `Authentication:Audience` the id of your API there; its tokens must carry a `tenant_id` claim for a user of a tenant (a claim action or a token enrichment) and `email` and `email_verified`; set `Tenants:Bootstrap` (`Enabled`, a `Slug`, a `Name`, the verified address of your first administrator) and `Identity:Bootstrap:HostOperators` (your own `Issuer` and `Subject`) in `appsettings.Development.json` or the environment (`Identity__Bootstrap__HostOperators__0__Subject`). The host creates the tables, the first tenant (its id is logged), the administrator role and the invitation at startup.
+
+### Known gotchas with identity providers
+
+Items marked (ZITADEL) or (reference setup) are specific to them; the others hold for any provider.
+
+- **The access token must be a JWT.** ZITADEL issues opaque tokens unless the application (and a machine user) is created with the JWT token type; the host cannot validate an opaque one and answers 401.
+- **The audience has to be asked for (ZITADEL).** At ZITADEL the project id appears in `aud` only when the client requests the scope `urn:zitadel:iam:org:project:id:<project id>:aud`. A token without it is refused (401).
+- **`tenant_id` is a claim that the provider must add.** Any provider needs a claim action or token enrichment for it; (ZITADEL) its own organisation claim is a number, not a tenant id. The reference setup adds `tenant_id` from organisation metadata with an action; an organisation without that metadata gets tokens without it, and the host refuses them (a host operator's token has none on purpose).
+- **`email` and `email_verified` must be in the access token.** ZITADEL puts them in the id token and userinfo only; the reference setup's action adds them. An unverified address never binds an invitation.
+- **`sub` is the provider's id, not a UUID.** The identity module maps `(iss, sub)` to the person; do not use the token's `sub` as an Eolent id.
+- **Nobody can sign in without an invitation** while `Identity:AutoProvision` is off (the production default): a valid token of a person with no invitation is 401. Invite first, then sign in.
+- **A provider on plain http works in Development only**; elsewhere the authority must be https (`RequireHttpsMetadata`).
+- **One tenant claim per organisation (reference setup).** The reference setup binds the first organisation that reports a tenant id and refuses a second one that repeats it (no `tenant_id`, so 401); that is a guard, not a bug.
+
+## Checks
+
+```bash
+dotnet build
+dotnet test
+dotnet run --project src/RealWorld.Host -- --manifests=check   # manifest operations match the endpoints; needs no database
+```

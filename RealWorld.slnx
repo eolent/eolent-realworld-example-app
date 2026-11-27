@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RealWorld.Host/RealWorld.Host.csproj" />
+  </Folder>
+  <Folder Name="/src/RealWorld.Conduit/">
+    <Project Path="src/RealWorld.Conduit/RealWorld.Conduit.Api/RealWorld.Conduit.Api.csproj" />
+    <Project Path="src/RealWorld.Conduit/RealWorld.Conduit.Application/RealWorld.Conduit.Application.csproj" />
+    <Project Path="src/RealWorld.Conduit/RealWorld.Conduit.Contracts/RealWorld.Conduit.Contracts.csproj" />
+    <Project Path="src/RealWorld.Conduit/RealWorld.Conduit.Domain/RealWorld.Conduit.Domain.csproj" />
+    <Project Path="src/RealWorld.Conduit/RealWorld.Conduit.Infrastructure/RealWorld.Conduit.Infrastructure.csproj" />
+    <Project Path="src/RealWorld.Conduit/RealWorld.Conduit/RealWorld.Conduit.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RealWorld.Architecture.Tests/RealWorld.Architecture.Tests.csproj" />
+    <Project Path="tests/RealWorld.Conduit.Tests/RealWorld.Conduit.Tests.csproj" />
+    <Project Path="tests/RealWorld.Host.Tests/RealWorld.Host.Tests.csproj" />
+  </Folder>
+</Solution>

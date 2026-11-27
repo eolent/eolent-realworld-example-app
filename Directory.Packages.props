@@ -1,0 +1,37 @@
+<Project>
+
+  <!-- Central package management: every version is set here and nowhere else. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <!-- All Eolent packages are released together with one version. -->
+    <EolentVersion>0.1.0-alpha.0</EolentVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="Eolent.Architecture" Version="$(EolentVersion)" />
+    <PackageVersion Include="Eolent.Audit" Version="$(EolentVersion)" />
+    <PackageVersion Include="Eolent.Kernel" Version="$(EolentVersion)" />
+    <PackageVersion Include="Eolent.Kernel.AspNetCore" Version="$(EolentVersion)" />
+    <PackageVersion Include="Eolent.Kernel.Data" Version="$(EolentVersion)" />
+    <PackageVersion Include="Eolent.Kernel.Data.PostgreSql" Version="$(EolentVersion)" />
+    <PackageVersion Include="Eolent.Kernel.Validation" Version="$(EolentVersion)" />
+    <PackageVersion Include="Eolent.Localization" Version="$(EolentVersion)" />
+    <PackageVersion Include="Eolent.Tenants" Version="$(EolentVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageVersion Include="Npgsql.OpenTelemetry" Version="10.0.3" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.1" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.20.1" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.20.1" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+</Project>

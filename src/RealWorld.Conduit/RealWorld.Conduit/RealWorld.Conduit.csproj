@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>RealWorld.Conduit</RootNamespace>
+    <Description>The Eolent Conduit module: install this package and add ConduitModule.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RealWorld.Conduit.Api\RealWorld.Conduit.Api.csproj" />
+    <ProjectReference Include="..\RealWorld.Conduit.Application\RealWorld.Conduit.Application.csproj" />
+    <ProjectReference Include="..\RealWorld.Conduit.Contracts\RealWorld.Conduit.Contracts.csproj" />
+    <ProjectReference Include="..\RealWorld.Conduit.Domain\RealWorld.Conduit.Domain.csproj" />
+    <ProjectReference Include="..\RealWorld.Conduit.Infrastructure\RealWorld.Conduit.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>
