@@ -35,6 +35,8 @@ jobs:
         run: |
           source .cache/eolent-env.sh
           sln=$(ls *.slnx *.sln | head -n 1)
+          # Until the packages are on nuget.org they are built here, and a rebuilt package has another content hash than the one in a committed lock file: the locks are regenerated.
+          find . -name packages.lock.json -not -path './.cache/*' -delete
           dotnet restore "$sln"
           dotnet build "$sln" --no-restore -c Release -warnaserror
       - name: Start the application, PostgreSQL and the host (dev/up.sh)
