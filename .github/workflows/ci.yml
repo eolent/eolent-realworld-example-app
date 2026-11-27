@@ -20,7 +20,7 @@ jobs:
       - name: Hurl
         run: |
           curl -fsSL -o hurl.deb https://github.com/Orange-OpenSource/hurl/releases/download/8.1.0/hurl_8.1.0_amd64.deb
-          sudo dpkg -i hurl.deb
+          sudo apt-get install -y ./hurl.deb
           hurl --version | head -n 1
       - name: Pinned RealWorld inputs
         run: build/fetch-realworld.sh
