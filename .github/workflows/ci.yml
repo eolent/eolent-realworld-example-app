@@ -64,3 +64,27 @@ jobs:
           source .cache/eolent-env.sh
           export RW_INPUTS="$PWD/.cache/realworld" ORACLE_FILES="$(tr '\n' ' ' < build/oracle-files.txt)"
           agent/oracle.sh --running
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The conformance suite of the hub, at the pinned commit
+        run: |
+          git clone -q https://github.com/eolent/eolent.git .cache/hub
+          git -C .cache/hub checkout -q "$(tr -d '[:space:]' < build/hub-ref.txt)"
+      - name: Conformance suite against /api/v1
+        if: hashFiles('dev/conformance.sh') != ''
+        run: |
+          source .cache/eolent-env.sh
+          EOLENT_CONFORMANCE="$PWD/.cache/hub/conformance" bash dev/conformance.sh
+      - name: Admin web project (typecheck, tests, build)
+        if: hashFiles('web/package.json') != ''
+        run: cd web && npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run build
+      - name: Public site (typecheck, tests, build)
+        if: hashFiles('site/package.json') != ''
+        run: cd site && npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run build
+      - name: Playwright files of the pinned RealWorld commit against the site
+        if: hashFiles('site/package.json') != ''
+        run: |
+          source .cache/eolent-env.sh
+          export RW_INPUTS="$PWD/.cache/realworld" RW_CACHE="$PWD/.cache" E2E_FILES="$(tr '\n' ' ' < build/e2e-files.txt)"
+          agent/e2e.sh

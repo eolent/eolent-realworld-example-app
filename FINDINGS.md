@@ -171,3 +171,69 @@ Places where Eolent's generated code, command line or MCP server, templates or d
 - **What happened:** the surface needs `article: not found` and `comment: not found` on the same route. `EolentException.NotFound()` carries only `Eolent.NotFound`. `EolentException.Of(code, 404, ...)` would allow a module code such as `Conduit.Comments.NotFound`, but each such code then needs an `errors` entry in the manifest and its texts in `i18n`, for every entity.
 - **Instead:** the surface's endpoints name the resource in `HttpContext.Items` before each lookup, and the error branch reads it.
 - Minor and arguably not Eolent's job. A `NotFound(entity)` that puts the entity name into the problem details (an extension member) would have kept the knowledge in the use case for both surfaces.
+
+## RW5
+
+### 1. `--ui` cannot add screens to an entity that exists (~15 min)
+- **Looked for:** a way to write the generated screens of `Account`, `Article` and `Comment`, which earlier stages made without `--ui` (there was no `web/` then).
+- **Where:** `eolent entity add --help`, `eolent web --help`, the `add_entity` schema. There are only `--ui` on `entity add` and `module add`. `entity add Article --ui --dry-run` answers "the entity already exists with another definition ... delete the entity's files and run the command again".
+- **Instead:**
+  - generated the same module and entities, with the same fields and `--ui`, in a throwaway application in the scratchpad (`eolent new RealWorld --web`, then `module add` / `entity add ... --ui`);
+  - copied `web/src/modules/conduit/*` and `web/src/modules/index.ts` over;
+  - typed them with `eolent web sync` against the real host.
+- **Would have helped:** `eolent web screens <Entity> --module <Module>` (or `entity add --ui-only`), which reads the entity's fields and operations from the manifest and the OpenAPI description instead of from `--field`.
+
+### 2. The generated screens follow the `--field` list, not the entity's operations (~10 min)
+- **What happened:** the screens assumed the generator's default operations:
+  - a create form for `Account`, which has no create (registration only) and whose permission `Conduit.Accounts.Create` does not exist;
+  - an update form for `Comment`, which has no PATCH;
+  - a `body` column in the article list, whose items have no body.
+- **What caught it:** `eolent web sync` plus `npm run typecheck`, which is good. Without the sync the code would have compiled against nothing.
+- **Instead:** removed the account create, made the comment detail read-only, added `articleId` to the comment create, and dropped the column. Then fixed the generated tests that described the removed forms.
+- **Would have helped:** the generator reading the operations from the manifest (`operations` lists them, with their permissions) and writing only the screens that exist.
+
+### 3. The web template knows only an OIDC sign-in (~20 min)
+- **Looked for:** a kit `AuthSession` for an application that signs in with its own login (a password form and a token from its own API), which the stage asks for.
+- **Where:** `@eolent/core` (`auth.d.ts`: `createStaticAuthSession`, "not a way to sign in"; `oidc`: `createOidcSession`), the template's `App.tsx`, `README.md` and `.env.example`.
+- **What does not fit:** `AuthSession.signIn(returnTo)` is redirect-shaped and takes no credentials.
+- **Instead:**
+  - wrote `web/src/session.ts` (an `AuthSession` plus `login(email, password)`);
+  - replaced the sign-in button with a form;
+  - removed the `/callback` handling and `oidc-client-ts`;
+  - removed the `VITE_*` settings from `vite-env.d.ts`, `.env.example` and the `Dockerfile`, which refuses to build without them;
+  - removed the identity provider from the Caddyfile's CSP and from `deploy/compose.yaml`.
+- **Would have helped:** `eolent web add --auth password|oidc`, or a documented recipe "an AuthSession over your own login".
+
+### 4. The generated screens have no remove action (~10 min)
+- **What happened:** the stage asks for one. The kit has `ConfirmDialog` and `useChange`, but nothing generated uses them for a `DELETE` with `If-Match`.
+- **Instead:** wrote `remove.tsx`, gated by a permission passed in (here `Moderate`, not `Delete`), and put it in the list rows.
+- **Would have helped:** a generated remove action (gated by the delete operation's permission, which the application can change) whenever the entity has a delete operation.
+
+### 5. The conformance suite needs two tenants and principals that a fixed-tenant application without an identity module cannot provide on its own (~25 min)
+- **What happened:**
+  - the fixtures' schema requires tenants `a` and `b` and a token for each, even with `fixedTenant: true`;
+  - the audit tests read `/api/v1/audit-logs` as both;
+  - a token naming a tenant that does not exist is 401, so tenant B must be real, with an account that holds permissions in it.
+- **Where:** `fixtures.schema.json`, `fixtures/example-fixed-tenant.json` (it has two tenants and gives no hint how a fixed-tenant deployment gets the second), the tests. No Eolent documents through `search_docs` (RW1 finding 1).
+- **Instead:** wrote a Development-only host mode `--dev-principals` that:
+  - creates tenant B (`TenantService.CreateAsync` with a fixed id, found in the XML docs) and its moderator;
+  - prints the tokens.
+  - Separately, a host-level grant decorator gives moderators `Audit.AuditLogs.Read`. The audit package exports no constant for it, so the string is written by hand.
+- **Would have helped:** a section in the suite's README on fixed-tenant deployments ("tenant B is a second tenant you create for the test; the fixed tenant is tenant A"), and a documented way to mint test tokens for an application that issues its own.
+
+### 6. An operation with `RetriesOnConflict` silently ignores a stale `If-Match` (~8 min)
+- **What happened:** the native article PATCH (no `RequiresIfMatch`, by decision 9) answered 200 to `If-Match: "stale"` and overwrote the change. That is a precondition the client asked for and the server dropped. The generated admin form sends `If-Match` on every change and expects 412, so its "changed meanwhile" notice could never appear.
+- **Where:** the kernel's `CheckIfMatch` answers 428 when the header is missing, so it cannot be called unconditionally. There is no "optional If-Match" in the operation builder.
+- **Instead:** the endpoint calls `CheckIfMatch` only when the header is present, inside the retried attempt, and the description lists the 412.
+- **Would have helped:** the kernel evaluating a sent `If-Match` on every operation that `EmitsETag`, or an `.AcceptsIfMatch()` next to `.RequiresIfMatch()`.
+- **Related:** the suite's `concurrency` capability is all or nothing per deployment, with one resource. A deployment whose one creatable resource is last-write-wins must leave the whole capability out, including the ETag checks it would pass.
+
+### 7. Installing the kit tarballs as the template's check script does is not portable (~5 min)
+- **What happened:** `npm pkg set "dependencies.@eolent/<name>=file:<tarball>"` with `$EOLENT_KIT` writes this machine's absolute path into `package.json` and the lock file. Meanwhile the template's `Dockerfile` copies a `kit/` folder that nothing creates.
+- **Instead:** copied the four tarballs into `web/kit/` and referenced them as `file:kit/<tarball>`. `docker build` of `web/` then works.
+- **Would have helped:** `eolent web add --kit <folder>` doing exactly that.
+
+### 8. Small ones (~5 min together)
+- `new_application` (and `eolent new`) still always makes a subfolder (RW1 finding 10). For the scratch application that was what I wanted.
+- The template's development proxy points at `http://localhost:5000`, while the application's own `dev/up.sh` (and the brief) use 8000. Edited `vite.config.ts`.
+- `search_docs` still has no Eolent documents (RW1 finding 1). The behaviour of tokens for unknown tenants, `TenantService.CreateAsync(..., id)` and `ConfirmDialog` came from probing and from the packages' `.d.ts` and XML docs.

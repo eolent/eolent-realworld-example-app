@@ -70,6 +70,7 @@ public static class ArticleEndpoints
             .Accepts<UpdateArticle>("application/merge-patch+json", "application/json")
             .RetriesOnConflict()
             .EmitsETag()
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
             .Produces<ArticleResponse>(StatusCodes.Status200OK);
 
         // Own articles; another's with Conduit.Articles.Moderate as well (the only place where moderation applies).
@@ -126,6 +127,12 @@ public static class ArticleEndpoints
             {
                 var service = provider.GetRequiredService<ArticleService>();
                 var entity = await service.GetRequiredAsync(id, token).ConfigureAwait(false);
+                // No If-Match is required (last write wins, retried on a lost race), but one that the client sends is a precondition and is evaluated: a stale version is 412, never silently overwritten.
+                if (context.Request.Headers.IfMatch.Count > 0)
+                {
+                    context.Request.CheckIfMatch(entity);
+                }
+
                 await service.UpdateAsync(entity, change, token).ConfigureAwait(false);
                 return await service.ViewAsync(entity, token).ConfigureAwait(false);
             },

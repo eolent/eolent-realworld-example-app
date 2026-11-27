@@ -1,0 +1,33 @@
+// The texts of the Account screens, by culture. Every key starts with the module's name (`conduit.`). The backend's own localization resources are applied over these; add a culture by adding a block.
+export const accountMessages = {
+  en: {
+    "conduit.account.title": "Accounts",
+    "conduit.account.menu": "Accounts",
+    "conduit.account.new": "New account",
+    "conduit.account.none": "There are no accounts yet.",
+    "conduit.account.field.username": "Username",
+    "conduit.account.field.email": "Email",
+    "conduit.account.field.bio": "Bio",
+    "conduit.account.field.image": "Image",
+    "conduit.account.create": "Create",
+    "conduit.account.save": "Save",
+    "conduit.account.cancel": "Cancel",
+    "conduit.account.close": "Close",
+    "conduit.account.more": "Load more",
+    "conduit.account.yes": "Yes",
+    "conduit.account.no": "No",
+    "conduit.account.stale.title": "This account changed meanwhile",
+    "conduit.account.stale.detail": "Someone saved a newer version. Load it to see what changed; what you typed stays in the form.",
+    "conduit.account.stale.reload": "Load the current version",
+  },
+  cs: {
+    "conduit.account.create": "Vytvořit",
+    "conduit.account.save": "Uložit",
+    "conduit.account.cancel": "Zrušit",
+    "conduit.account.close": "Zavřít",
+    "conduit.account.more": "Načíst další",
+    "conduit.account.yes": "Ano",
+    "conduit.account.no": "Ne",
+    "conduit.account.stale.reload": "Načíst aktuální verzi",
+  },
+} as const;

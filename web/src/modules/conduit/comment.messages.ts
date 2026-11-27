@@ -1,0 +1,32 @@
+// The texts of the Comment screens, by culture. Every key starts with the module's name (`conduit.`). The backend's own localization resources are applied over these; add a culture by adding a block.
+export const commentMessages = {
+  en: {
+    "conduit.comment.title": "Comments",
+    "conduit.comment.menu": "Comments",
+    "conduit.comment.new": "New comment",
+    "conduit.comment.none": "There are no comments yet.",
+    "conduit.comment.field.body": "Body",
+    "conduit.comment.create": "Create",
+    "conduit.comment.cancel": "Cancel",
+    "conduit.comment.close": "Close",
+    "conduit.comment.more": "Load more",
+    "conduit.comment.yes": "Yes",
+    "conduit.comment.no": "No",
+    "conduit.comment.field.articleId": "Article (id)",
+    "conduit.comment.field.authorId": "Author (id)",
+    "conduit.comment.field.number": "Number",
+    "conduit.comment.actions": "Actions",
+    "conduit.comment.remove": "Remove",
+    "conduit.comment.remove.title": "Remove this comment?",
+    "conduit.comment.remove.detail": "The comment is deleted. This cannot be undone.",
+  },
+  cs: {
+    "conduit.comment.create": "Vytvořit",
+    "conduit.comment.cancel": "Zrušit",
+    "conduit.comment.close": "Zavřít",
+    "conduit.comment.more": "Načíst další",
+    "conduit.comment.yes": "Ano",
+    "conduit.comment.no": "Ne",
+    "conduit.comment.remove": "Odstranit",
+  },
+} as const;
