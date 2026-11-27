@@ -19,9 +19,12 @@ jobs:
           global-json-file: global.json
       - name: Hurl
         run: |
-          curl -fsSL -o hurl.deb https://github.com/Orange-OpenSource/hurl/releases/download/8.1.0/hurl_8.1.0_amd64.deb
-          sudo apt-get install -y ./hurl.deb
-          hurl --version | head -n 1
+          curl -fsSL -o hurl.tar.gz https://github.com/Orange-OpenSource/hurl/releases/download/8.1.0/hurl-8.1.0-x86_64-unknown-linux-gnu.tar.gz
+          mkdir -p "$HOME/hurl" && tar xzf hurl.tar.gz -C "$HOME/hurl" --strip-components=1
+          echo "$HOME/hurl/bin" >> "$GITHUB_PATH"
+          sudo apt-get update -y >/dev/null
+          "$HOME/hurl/bin/hurl" --version >/dev/null 2>&1 || sudo apt-get install -y libxml2 || sudo apt-get install -y libxml2-16
+          "$HOME/hurl/bin/hurl" --version | head -n 1
       - name: Pinned RealWorld inputs
         run: build/fetch-realworld.sh
       # The Eolent packages are not on nuget.org yet: build them from the pinned commit of eolent-dotnet (docs/getting-started.md there). The repository is private; the secret holds a read-only token.
