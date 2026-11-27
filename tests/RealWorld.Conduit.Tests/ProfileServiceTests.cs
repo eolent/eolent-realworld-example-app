@@ -17,12 +17,15 @@ public sealed class ProfileServiceTests
 {
     private static readonly Guid Tenant = Guid.Parse("0193a1b2-0000-7000-8000-00000000c0de");
 
-    private sealed class MemoryFollows : IFollowStore
+    internal sealed class MemoryFollows : IFollowStore
     {
         public List<Follow> Rows { get; } = [];
 
         public Task<bool> ExistsAsync(Guid followerId, Guid followeeId, CancellationToken cancellationToken)
             => Task.FromResult(Rows.Any(r => r.FollowerId == followerId && r.FolloweeId == followeeId));
+
+        public Task<IReadOnlySet<Guid>> FollowedAmongAsync(Guid followerId, IReadOnlyCollection<Guid> followeeIds, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlySet<Guid>>(Rows.Where(r => r.FollowerId == followerId && followeeIds.Contains(r.FolloweeId)).Select(static r => r.FolloweeId).ToHashSet());
 
         public Task<Follow?> FindAsync(Guid followerId, Guid followeeId, CancellationToken cancellationToken)
             => Task.FromResult(Rows.SingleOrDefault(r => r.FollowerId == followerId && r.FolloweeId == followeeId));

@@ -99,3 +99,42 @@ Places where Eolent's generated code, command line or MCP server, templates or d
 
 ### 5. Small: the name of a validation item's pointer (~1 min)
 - `ValidationItem.Required("/x")` takes a pointer, but the property that holds it is `BodyPath`, not `Pointer`. Found by the compiler.
+
+## RW3
+
+### 1. The MCP `add_entity` cannot give a text field a length, and the command line refuses lengths above 4000 (~8 min)
+- **What happened:** `add_entity` with `"length": 200` (and any other value) failed with `the option "len=200" of "Title" is not required, a length, or precision=P,S`: the tool turns `length` into `len=N`, which the command line it runs does not accept (it wants `title:string:required:200`).
+- **Then:** `eolent entity add ... --field body:string:required:100000` failed with the same message (`the option "100000" ... is not ... a length`). 4000 works, 8000 does not. Neither `--help`, the tool schema nor the message says there is a maximum, or what it is.
+- **Instead:** I ran the command line directly with `:4000` for the body and widened it to 100,000 by hand (Domain rules, model, migration).
+- **Would have helped:** the tool passing the length in the command line's syntax; a message such as "a length is 1 to 4000"; and a way to say "unbounded text" (`:text`).
+
+### 2. The generator makes no native Delete, no reference field and no unique field (~15 min)
+- **Looked for:** `--field authorId:ref:Account`, a unique `slug`, and `--operations ...,delete` (the stage needs a native `DELETE` with the `Delete` and `Moderate` permissions).
+- **Where:** `eolent entity add --help`, the `add_entity` schema (types: string, int, long, decimal, bool, date, datetime, guid).
+- **Instead:** added `Slug`, `AuthorId`, the foreign key and both indexes, `MapDelete` with `RequiresIfMatch`, and `IArticleStore.Remove` by hand. The generated endpoints had the same blemishes as in RW1 (an unused `ReadValue<T>`, a stray `\n,` in the patch's initializer, "Create a Article"). The generator also added `IArticleLookup` to Contracts; I kept it.
+- **Would have helped:** a delete operation in the template (with If-Match), and `ref` / `unique` field options.
+
+### 3. The template's update contract and the brief's `.RetriesOnConflict()` exclude each other, with no generator option (~6 min)
+- **What happened:** the generated PATCH declares `.RequiresIfMatch()`; the kernel documents `RetriesOnConflict` as "not for an operation with `RequiresIfMatch`". Nothing generates a last-write-wins update.
+- **Instead:** rewrote the native PATCH: no If-Match, `ConflictRetry` in a fresh scope per attempt, `.RetriesOnConflict()`. Noted as a deviation.
+- **Would have helped:** `--concurrency if-match|retry` on `entity add`, or a note in the module guide about when to choose which.
+
+### 4. The validation codes of the generated FluentValidation validators are not documented (~5 min)
+- **Looked for:** which `ValidationItem.Code` `NotEmpty()` becomes through `ThrowIfInvalid`, so the RealWorld surface can say "can't be blank" (it needs a code ending in `.Required`).
+- **Where:** the XML docs of `Eolent.Kernel.Validation` (`ThrowIfInvalid`: "one item per failure", nothing about codes).
+- **Instead:** replaced the generated validators with hand-written rules that build `ValidationItem.Required`/`Invalid` (as for Account in RW1).
+- **Would have helped:** the mapping of FluentValidation rules to item codes in the doc of `ThrowIfInvalid`.
+
+### 5. Only keyset paging has a helper; offset paging with a total is hand work (~3 min)
+- **What happened:** `ListQueryParser` and `ListCursorCodec` serve the native keyset list. The RealWorld list needs `offset`/`limit` and a total; there is no kernel helper for those parameters or for their validation.
+- **Instead:** parsed them in the surface, validated them in the use case (`InvalidParameter`), counted and paged in the store.
+- Not a defect (the native convention is keyset on purpose), but a recipe for "a second, offset-paged list next to the native one" would have saved the reading.
+
+### 6. A unique violation of a child row is not a concurrency conflict for `ConflictRetry` (~4 min)
+- **What happened:** two concurrent updates that add the same tag to one article can fail on the tag pair's unique index before the article's version check, depending on the order EF sends the commands. That is a `UniqueViolationException`, which `ConflictRetry` does not repeat.
+- **Where:** the `ConflictRetry` doc speaks of concurrency tokens only.
+- **Instead:** the use case catches the unique violation of `conduit_article_tags` and throws `ConcurrencyConflictException` (its constructor is public), so the retry repeats it.
+- **Would have helped:** a sentence in the `ConflictRetry` doc on the case, or an option to treat named unique indexes as lost races.
+
+### 7. Still no Eolent documents in `search_docs` (RW1 finding 1)
+- The same answer as in RW1. Everything about `RetriesOnConflict`, `ConflictRetry`, `IPermissionChecker.HasAsync` and `EolentUnavailableException` came from the XML docs of the packages in the repository-local package folder.

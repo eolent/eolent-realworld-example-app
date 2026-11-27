@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Eolent.Kernel.Data;
@@ -46,6 +48,20 @@ public sealed class EfFollowStore : IFollowStore
     /// <inheritdoc />
     public Task<bool> ExistsAsync(Guid followerId, Guid followeeId, CancellationToken cancellationToken)
         => _context.Set<Follow>().AnyAsync(e => e.FollowerId == followerId && e.FolloweeId == followeeId, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlySet<Guid>> FollowedAmongAsync(Guid followerId, IReadOnlyCollection<Guid> followeeIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(followeeIds);
+        if (followeeIds.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var wanted = followeeIds.ToList();
+        var found = await _context.Set<Follow>().AsNoTracking().Where(e => e.FollowerId == followerId && wanted.Contains(e.FolloweeId)).Select(static e => e.FolloweeId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return found.ToHashSet();
+    }
 
     /// <inheritdoc />
     public Task<Follow?> FindAsync(Guid followerId, Guid followeeId, CancellationToken cancellationToken)

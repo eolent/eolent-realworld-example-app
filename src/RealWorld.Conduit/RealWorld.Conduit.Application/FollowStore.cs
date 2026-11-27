@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using RealWorld.Conduit.Domain;
@@ -10,6 +11,9 @@ public interface IFollowStore
 {
     /// <summary>Whether <paramref name="followerId"/> follows <paramref name="followeeId"/> in the current tenant.</summary>
     Task<bool> ExistsAsync(Guid followerId, Guid followeeId, CancellationToken cancellationToken);
+
+    /// <summary>Which of <paramref name="followeeIds"/> <paramref name="followerId"/> follows.</summary>
+    Task<IReadOnlySet<Guid>> FollowedAmongAsync(Guid followerId, IReadOnlyCollection<Guid> followeeIds, CancellationToken cancellationToken);
 
     /// <summary>The tracked row of the pair, or null.</summary>
     Task<Follow?> FindAsync(Guid followerId, Guid followeeId, CancellationToken cancellationToken);

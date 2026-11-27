@@ -434,6 +434,108 @@ namespace RealWorld.Host.Migrations.PostgreSql
                     b.ToTable("conduit_accounts", (string)null);
                 });
 
+            modelBuilder.Entity("RealWorld.Conduit.Domain.Article", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(100000)
+                        .HasColumnType("character varying(100000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(129)
+                        .HasColumnType("character varying(129)");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "CreatedAt");
+
+                    b.HasIndex("TenantId", "Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ux_conduit_articles_slug");
+
+                    b.HasIndex("TenantId", "AuthorId", "CreatedAt");
+
+                    b.ToTable("conduit_articles", (string)null);
+                });
+
+            modelBuilder.Entity("RealWorld.Conduit.Domain.ArticleTag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Tag")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArticleId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "Tag");
+
+                    b.HasIndex("TenantId", "ArticleId", "Tag")
+                        .IsUnique()
+                        .HasDatabaseName("ux_conduit_article_tags_pair");
+
+                    b.ToTable("conduit_article_tags", (string)null);
+                });
+
             modelBuilder.Entity("RealWorld.Conduit.Domain.Follow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -476,6 +578,24 @@ namespace RealWorld.Host.Migrations.PostgreSql
                         {
                             t.HasCheckConstraint("ck_conduit_follows_not_self", "\"FollowerId\" <> \"FolloweeId\"");
                         });
+                });
+
+            modelBuilder.Entity("RealWorld.Conduit.Domain.Article", b =>
+                {
+                    b.HasOne("RealWorld.Conduit.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RealWorld.Conduit.Domain.ArticleTag", b =>
+                {
+                    b.HasOne("RealWorld.Conduit.Domain.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RealWorld.Conduit.Domain.Follow", b =>
