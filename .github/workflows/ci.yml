@@ -58,3 +58,8 @@ jobs:
           source .cache/eolent-env.sh
           export RW_INPUTS="$PWD/.cache/realworld" ORACLE_FILES="$(tr '\n' ' ' < build/oracle-files.txt)"
           agent/oracle.sh --running
+      - name: The Compose stack builds, starts and answers the Hurl files
+        if: hashFiles('deploy/check.sh') != ''
+        run: |
+          source .cache/eolent-env.sh
+          HURL_DIR="$PWD/.cache/realworld/specs/api/hurl" bash deploy/check.sh
