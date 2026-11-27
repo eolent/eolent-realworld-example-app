@@ -37,6 +37,10 @@ jobs:
           sln=$(ls *.slnx *.sln | head -n 1)
           dotnet restore "$sln"
           dotnet build "$sln" --no-restore -c Release -warnaserror
+      - name: Start the application (dev/up.sh: PostgreSQL and the host)
+        run: |
+          source .cache/eolent-env.sh
+          bash dev/up.sh
       - name: Tests
         run: |
           source .cache/eolent-env.sh
@@ -49,4 +53,4 @@ jobs:
         run: |
           source .cache/eolent-env.sh
           export RW_INPUTS="$PWD/.cache/realworld" ORACLE_FILES="$(tr '\n' ' ' < build/oracle-files.txt)"
-          agent/oracle.sh
+          agent/oracle.sh --running
