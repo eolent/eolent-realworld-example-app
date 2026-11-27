@@ -1,4 +1,9 @@
+articles
 auth
+errors_articles
 errors_auth
 errors_profiles
+feed
+pagination
 profiles
+tags

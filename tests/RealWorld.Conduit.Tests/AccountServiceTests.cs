@@ -82,7 +82,7 @@ public sealed class AccountServiceTests
     }
 
     // The permission checker over the module's own grant store, as the kernel uses it: the test proves that the store's sets decide.
-    private sealed class GrantChecker(IGrantStore grants) : IPermissionChecker
+    internal sealed class GrantChecker(IGrantStore grants) : IPermissionChecker
     {
         public async Task<IReadOnlySet<string>> GetEffectivePermissionsAsync(Caller caller, CancellationToken cancellationToken)
             => (await grants.GetGrantsAsync(caller.Id, caller.TenantId, cancellationToken)).Permissions;

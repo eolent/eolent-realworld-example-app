@@ -3,7 +3,7 @@
   "name": "conduit",
   "version": "0.1.0-alpha.0",
   "displayName": "Conduit",
-  "description": "Conduit, the RealWorld blogging platform: accounts, and in later stages articles, comments, tags, favorites and follows. Its native API is under /api/v1; the RealWorld API under /api calls the same use cases.",
+  "description": "Conduit, the RealWorld blogging platform: accounts, follows, articles and tags, and in later stages comments and favorites. Its native API is under /api/v1; the RealWorld API under /api calls the same use cases.",
   "permissions": [
     {
       "name": "Conduit.Articles",
@@ -99,6 +99,18 @@
       "tenancy": "tenantScoped",
       "auditing": true,
       "description": "One account following another (a join table, one row per pair). Written by the profile use cases of the RealWorld surface; no native endpoint."
+    },
+    {
+      "name": "Article",
+      "tenancy": "tenantScoped",
+      "auditing": true,
+      "description": "An article: slug (made once from the title, unique), author (an account), title, description, body. Its tags are ArticleTag rows; favorites are a query."
+    },
+    {
+      "name": "ArticleTag",
+      "tenancy": "tenantScoped",
+      "auditing": true,
+      "description": "One tag of an article with its position (a join table, one row per pair). Written by the article use cases; no native endpoint."
     }
   ],
   "errors": [
@@ -154,6 +166,51 @@
       "permission": "Conduit.Accounts.SetModerator",
       "tenancy": "tenantScoped",
       "entity": "Account"
+    },
+    {
+      "operationId": "conduitArticlesList",
+      "method": "GET",
+      "path": "/api/v1/articles",
+      "description": "The Articles of the current tenant, newest first, without their bodies.",
+      "permission": "Conduit.Articles.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Article"
+    },
+    {
+      "operationId": "conduitArticlesCreate",
+      "method": "POST",
+      "path": "/api/v1/articles",
+      "description": "Write an Article; its author is the caller.",
+      "permission": "Conduit.Articles.Create",
+      "tenancy": "tenantScoped",
+      "entity": "Article"
+    },
+    {
+      "operationId": "conduitArticlesDelete",
+      "method": "DELETE",
+      "path": "/api/v1/articles/{articleId}",
+      "description": "Delete an own Article, or another's with Conduit.Articles.Moderate.",
+      "permission": "Conduit.Articles.Delete",
+      "tenancy": "tenantScoped",
+      "entity": "Article"
+    },
+    {
+      "operationId": "conduitArticlesGet",
+      "method": "GET",
+      "path": "/api/v1/articles/{articleId}",
+      "description": "One Article of the current tenant.",
+      "permission": "Conduit.Articles.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Article"
+    },
+    {
+      "operationId": "conduitArticlesUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/articles/{articleId}",
+      "description": "Change an own Article (JSON Merge Patch): title, description, body and tags; the slug does not change.",
+      "permission": "Conduit.Articles.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Article"
     },
     {
       "operationId": "conduitMeAccessGet",

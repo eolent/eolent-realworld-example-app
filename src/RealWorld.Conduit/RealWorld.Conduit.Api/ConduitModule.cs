@@ -33,5 +33,12 @@ public sealed class ConduitModule : EolentModule
 
         // The first moderator, after the tenants bootstrap (hosted services start in the order they were registered, and the tenants module comes first).
         services.AddHostedService<ConduitBootstrap>();
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IModuleModel, ArticleModel>());
+        services.TryAddScoped<IArticleStore, EfArticleStore>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IModuleModel, ArticleTagModel>());
+        services.TryAddScoped<IArticleTagStore, EfArticleTagStore>();
+        services.TryAddScoped<ArticleService>();
+        services.TryAddScoped<IArticleLookup>(static provider => provider.GetRequiredService<ArticleService>());
     }
 }

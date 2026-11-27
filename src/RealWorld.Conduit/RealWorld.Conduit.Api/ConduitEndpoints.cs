@@ -22,6 +22,7 @@ public static class ConduitEndpoints
 
         // GET /api/v1/me/access: the caller's permissions (from the application's IGrantStore) and features; the identity module, which would take it over, is not installed.
         endpoints.MapEolentAccess(Module);
+        endpoints.MapArticleOperations();
         return endpoints;
     }
 
@@ -31,6 +32,7 @@ public static class ConduitEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapConduitRealWorldUsers();
         endpoints.MapConduitRealWorldProfiles();
+        endpoints.MapConduitRealWorldArticles();
         return endpoints;
     }
 }

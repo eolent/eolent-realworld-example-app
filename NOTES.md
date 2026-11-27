@@ -111,3 +111,48 @@ Those tests cover the rules of decisions 4 to 7 that the Hurl files do not reach
 
 - As in RW1: the audited read of e-mail; articles, comments, tags, favorites and the feed (which will read `conduit_follows` by follower); the web project.
 - No native API for profiles or follows yet (none is asked for); `ProfileService` is ready for one.
+
+## RW3: articles, tags and the feed (2026-11-27)
+
+**State.** `oracle` (all nine files of the stage list: the five of RW3 and the four before): 116 requests pass. `dotnet build` (warnings as errors), `dotnet test` (architecture 6, module 58, host 43) and `--manifests=check` pass. `dev/down.sh` and `dev/up.sh` run twice in a row without error. The host tests need the PostgreSQL of `dev/up.sh` (or `REALWORLD_TEST_POSTGRES`), as before.
+
+### How it is built
+
+- **`Article`** was made with `eolent entity add Article --module Conduit --field title:string:required:200 --field description:string:required:1000 --field body:string:required:4000` (the MCP tool refused every `length`, and the command line refuses more than 4000: see FINDINGS RW3-1). Then by hand: `Slug` and `AuthorId` (a foreign key to `conduit_accounts`, inside the module), `body` widened to 100,000, the native `DELETE`, the use cases. Migration `Articles` (`add_migration`).
+- **`ArticleTag`** (written by hand, no native endpoint, like `Follow`): one row per (tenant, article, tag) with a `Position`, unique index `ux_conduit_article_tags_pair`, an index by tag, cascade from the article. `IVersioned` for the reason of RW2 finding 1.
+- **Slugs**: the title in lower-case ASCII words joined by hyphens (accents dropped, at most 120 characters; `article` when nothing is left), a hyphen and the last 8 hex characters of the UUIDv7 id (its random part). Every slug has the suffix, so duplicate titles never need a lookup that a concurrent create could race; the unique index `ux_conduit_articles_slug` is the guard. The slug never changes (decision 8; the specification page says it follows the title, the brief wins).
+- **Tags**: trimmed, the first of repeated ones kept (ordinal), the order sent; blank, longer than 100 or more than 20 is `tagList: is invalid`. An update with `tagList` replaces the tags by a diff (rows that stay keep their id and get their new position); without `tagList` they stay; `tagList: null` on an update is 422 (the suite asks it); on a create `null` means none. `GET /api/tags` is every tag in use, most used first, no limit.
+- **Ownership** (decision 6), all in `ArticleService`, so both surfaces obey it: create needs `Conduit.Articles.Create` and the author is the caller; update needs `Conduit.Articles.Update` and the author (a moderator may not edit another's article; the table gives moderation for deletes only); delete needs `Conduit.Articles.Delete` and the author, or `Conduit.Articles.Moderate` **and** an operation that allows moderation. Only the native `DELETE` allows it (`allowModeration: true`): the brief says the moderator deletes "through the native Delete operation", so a moderator's `DELETE /api/articles/{slug}` of another's article is 403 too. 401 → 404 → 403 → 422 is the order (the article is loaded before ownership is checked).
+- **Concurrency** (decision 9): `PUT /api/articles/{slug}` and `DELETE /api/articles/{slug}` run their use case through `ConflictRetry`. The native `PATCH /api/v1/articles/{articleId}` is declared `.RetriesOnConflict()` and runs through `ConflictRetry` too. An update that changes only tags still sets `UpdatedAt`, so the article row (its version) is where two changes meet; a concurrent insert of the same tag (unique violation of the pair index) is turned into `ConcurrencyConflictException` and retried the same way.
+- **The 503 of an exhausted retry** on the surface: the kernel throws `EolentUnavailableException` (503 `Eolent.Unavailable`); the error branch of RW1 answers `503 {"errors":{"server":["is busy, try again"]}}` with `Retry-After: 2`. The native PATCH answers the kernel's problem+json 503, which its description lists.
+- **Lists**: `GET /api/articles` (public; `tag`, `author`, `favorited`, `offset`, `limit` default 20, cut to 100) and `GET /api/articles/feed` (authenticated; the authors the caller follows, a subquery of `conduit_follows`) are offset-paged with `articlesCount` = all matches, newest first (`CreatedAt`, then id). A bad `offset`/`limit` is 422 on that parameter. An unknown `author` matches nothing. Items have no `body` (nine properties). The native list stays keyset-paged (`cursor`) and its items have no body either.
+- **Views**: an article's author is a `Profile` (username, bio, image, following): there is no place for an e-mail address in any article record. Building a page costs three queries (authors, follows of the caller, tags), whatever its size.
+- **Times** on the surface are UTC with milliseconds (`2026-11-27T19:43:09.123Z`): the database keeps microseconds, so a create response with .NET's 100 ns would not equal the same article read back (the suite compares `createdAt` across a PUT).
+- **Favorites** (RW4): `favorited` is false and `favoritesCount` 0 everywhere; `?favorited=` matches nothing. `POST` and `DELETE /api/articles/{slug}/favorite` require a caller (401), answer 404 for an unknown slug and, for now, the article unchanged.
+- **Native API of Article**: list and get (`Conduit.Articles.Read`, every member), create (`.Create`, idempotent), PATCH (`.Update`, no If-Match, retries), DELETE (`.Delete`, If-Match, moderation). Responses carry `slug`, `tagList` and `authorId`, never an address.
+
+### Deviations
+
+- **The native PATCH of Article has no If-Match** (the generator made it with `RequiresIfMatch`). The brief asks for `.RetriesOnConflict()` where the native update is declared, and the kernel documents `RetriesOnConflict` as "not for an operation with `RequiresIfMatch`": the two contracts exclude each other. So the native update is last-write-wins like the surface's PUT. The native DELETE keeps `If-Match` (428 without it), as the module's rule asks for changing endpoints.
+- **The generated FluentValidation validators of Article were replaced** by hand-written rules in `ArticleRules` (as for Account in RW1), so the codes the surface maps (`*.Required` → "can't be blank") are known, and one rule set covers both surfaces.
+- **A moderator deletes another's article only natively** (see Ownership): a narrower reading of decision 6 than "moderators delete anywhere".
+
+### Tests of this stage
+
+- `ArticleServiceTests` (module, in memory): the author is the caller; tags in order, repeats dropped; 401 without a caller; blank title/description/body are `Required` and store nothing; duplicate titles get distinct slugs; slug shapes; the slug survives a title change; a member and a moderator are 403 on another's update; tag replace / keep / empty; null `tagList` and null title refused; a member is 403 on another's delete on both surfaces; a moderator is 403 on the surface and deletes natively; list filters, totals and paging, limit cut to 100; the feed; the tag list; no e-mail in a view; the lookup.
+- `ArticleTests` (host, real database):
+  - no `@` and no `email` in a created article, a read (anonymous and signed-in), lists by author and tag, the feed, the tags, the native get and list; the author has exactly the four profile properties;
+  - a member's PUT and DELETE of another's article are 403 `{"errors":{"article":["forbidden"]}}`, the native PATCH and DELETE 403 problem+json, and the body in the database is unchanged;
+  - a moderator: 403 on the surface DELETE and on the native PATCH, 428 on the native DELETE without If-Match, 204 with it, and the tag rows are gone;
+  - 8 concurrent PUTs of one article (3 rounds) all answer 200 and the result is one writer's body **and** tags; 8 concurrent native PATCHes without If-Match all answer 200;
+  - the description lists 503 (and no 428) for the native PATCH and 428 for the DELETE, and no `/api/articles` path;
+  - an exhausted retry maps to `503 {"errors":{"server":["is busy, try again"]}}`;
+  - bad `limit`/`offset` are 422 on the parameter;
+  - a member lists articles natively, without bodies; anonymous is 401 there.
+- `ProfileTests`' security guard now lists `GET /api/articles`, `GET /api/articles/{slug}` and `GET /api/tags` as public on purpose; every other new route (feed, create, update, delete, favorite) is checked to refuse an anonymous caller.
+
+### Left
+
+- Favorites (RW4): the table, `favorited`/`favoritesCount` as queries, the `favorited` filter, the two endpoints.
+- Comments (later stage), the web project.
+- As before: the audited read of e-mail by moderators.
