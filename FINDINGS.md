@@ -237,3 +237,44 @@ Places where Eolent's generated code, command line or MCP server, templates or d
 - `new_application` (and `eolent new`) still always makes a subfolder (RW1 finding 10). For the scratch application that was what I wanted.
 - The template's development proxy points at `http://localhost:5000`, while the application's own `dev/up.sh` (and the brief) use 8000. Edited `vite.config.ts`.
 - `search_docs` still has no Eolent documents (RW1 finding 1). The behaviour of tokens for unknown tenants, `TenantService.CreateAsync(..., id)` and `ConfirmDialog` came from probing and from the packages' `.d.ts` and XML docs.
+
+## RW6: the public site
+
+### 1. Nothing makes a frontend that is not the kit's admin (~25 min)
+- **Looked for:** a way to start a second web project on the kit's lower packages only (`@eolent/core`, `@eolent/api-client`), without `@eolent/ui`, `@eolent/shell` and Tailwind, for a public site with its own markup.
+- **Where:** `eolent web add` and its MCP tool `add_web_project`, which take no such option and refuse when `web/` exists; `search_docs` ("frontend", "site", "parseError"); the kit packages' READMEs.
+- **Instead:** wrote `site/` by hand:
+  - copied the web project's `tsconfig.json` and tool versions, and vendored the two tarballs as in RW5 finding 7;
+  - wrote a generator script for a **YAML** description that the host does not serve (the pinned `specs/api/openapi.yml`). `eolent web sync` only knows the host's own description and `web/`.
+- **Would have helped:** `eolent web add --name site --bare` (core and api-client, no shell, no UI kit, no sign-in), and `eolent web sync --spec <file> --project <folder>`.
+
+### 2. The application has no CORS setting, and no guide says where one goes in the pipeline (~10 min)
+- **Looked for:** a CORS option of the host template or the kernel, and the place of `UseCors` among `UseEolentProblemDetails`, `UseAuthentication`, the application's own error branch and `UseEolentAuthenticationCheck`.
+- **Where:** `search_docs` ("CORS", "origin"): only ADR titles that contain the word "origin"; the template's `Program.cs` and AGENTS.md; the web project, which avoids CORS with a development proxy.
+- **Instead:** `SiteCors` registers a default policy in Development only, and `UseCors()` goes right after `UseRouting()`. A host test checks that a preflight is answered and that a 401 carries the header.
+- **Would have helped:** a sentence in the host's AGENTS.md: "a browser client on another origin: `UseCors` after `UseRouting`, before authentication, Development only unless you mean it".
+
+### 3. `Problem.errors` is typed as a list of nothing, so a parser cannot carry the RealWorld errors under that name (~5 min)
+- **What happened:** the client's `parseError` returns a `Problem`, whose `errors` is `Record<string, never>[]` (the Eolent validation items). The natural place for `{"errors": {"email": [...]}}` is taken.
+- **Instead:** the parser puts them in `fieldErrors`, which the index signature `[key: string]: unknown` lets through. The site narrows the problem with a type guard to read them back.
+- **Would have helped:** a documented `extensions` member, or a generic `parseError<P extends Problem>` that the `ApiError` carries typed.
+
+### 4. A network failure is not an error of the client (~5 min)
+- **What happened:** `createClientFor` throws an `ApiError` for every HTTP answer, even a malformed 200 (`Eolent.Unexpected`, status 200). But when `fetch` itself rejects (offline, refused, timed out), the raw `TypeError` comes through.
+- **Why it matters:** the suite asks for "Unable to connect" on a failed connection and for "unavailable" (not "signed out") at start. So the site has to classify "not an `ApiError`" as unreachable, which also catches its own bugs.
+- **Would have helped:** an `ApiUnreachable` error (or `ApiError` with status 0 and code `Eolent.Unreachable`) thrown by the client for a rejected `fetch`.
+
+### 5. The kit's `AuthSession` has no "cannot tell" state, and the client fixes the scheme and the token source (~10 min)
+- **What happened:**
+  - `AuthSession` knows a user or none, plus `hasEnded`. A session that holds a token it could not confirm (the server answered 5xx) has nowhere to say so, and `AuthUser` has no image for the navbar.
+  - The client always writes `authorization: Bearer <getToken()>`. To send the stored token as `Token` on the one validating call, the site relies on an undocumented detail: the client copies the caller's headers first and writes `authorization` only when `getToken` returns a value.
+- **Instead:** the site's session keeps its own snapshot (state and the full user) beside the kit's contract and exposes it with a `useSyncExternalStore` hook.
+- **Would have helped:**
+  - `AuthSession.getState?(): "loading" | "signedIn" | "signedOut" | "unavailable"`;
+  - a `tokenScheme` option of the client;
+  - a documented rule that an explicit `authorization` header wins.
+
+### 6. Small ones (~5 min together)
+- **Licence list.** The brief asks for a row in the licence list the application ships, and the template ships none (RW5 noted it too). `site/THIRD-PARTY.md` is the first.
+- **Active class.** TanStack Router puts `active` on every `Link` whose route matches, and the feed toggle needs its own rule; `activeProps={{}}` turns that off. This is not Eolent's, but the kit's web project never meets it because `@eolent/shell` owns its links.
+- **Docs.** `search_docs` now has the Eolent documents (`eolent-docs/...`), unlike RW1 to RW5. They were searched for CORS, custom error shapes and non-kit frontends, and have nothing on them.

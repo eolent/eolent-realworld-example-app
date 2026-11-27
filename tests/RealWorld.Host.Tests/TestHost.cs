@@ -162,10 +162,10 @@ public sealed class TestHost : IAsyncDisposable
             }
         });
 
-    public static async Task<TestHost> StartAsync(string connection, IDictionary<string, string?>? overrides = null, bool migrate = true)
+    public static async Task<TestHost> StartAsync(string connection, IDictionary<string, string?>? overrides = null, bool migrate = true, string environment = "Production")
     {
         var logs = new LogCapture();
-        var app = Build(Settings(connection, overrides), logs);
+        var app = Build(Settings(connection, overrides), logs, environment);
         if (migrate)
         {
             Assert.Equal(0, await RealWorldHost.MigrateAsync(app));

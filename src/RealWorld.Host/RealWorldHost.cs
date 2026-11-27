@@ -106,10 +106,19 @@ public static class RealWorldHost
         builder.Services.AddSingleton<IAccessTokenIssuer>(provider => new JwtAccessTokenIssuer(tokens, key, provider.GetRequiredService<TimeProvider>()));
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options => JwtAccessTokenIssuer.Configure(options, tokens, key));
 
+        // The public site (site/) on its own origin may call the API in Development only (Site:Origins).
+        var cors = SiteCors.Add(builder);
+
         var app = builder.Build();
 
         app.UseEolentProblemDetails();
         app.UseRouting();
+        if (cors)
+        {
+            // Before authentication and the error branch: a preflight is answered here, and every answer (a 401 too) carries the headers the browser needs to read it.
+            app.UseCors();
+        }
+
         app.UseAuthentication();
         // The error format of the RealWorld API (/api but not /api/v1): before the authentication check, so it sees its 401, and inside the problem details, so it answers first.
         app.UseConduitRealWorldErrors();

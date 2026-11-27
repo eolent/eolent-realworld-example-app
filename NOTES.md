@@ -285,3 +285,91 @@ Those tests cover the rules of decisions 4 to 7 that the Hurl files do not reach
 - The RealWorld site (Vite, TanStack, the shared stylesheet) and the Playwright suite: later stages.
 - No set-moderator action in the Account screen (the native operation exists; the stage did not ask for it).
 - As before: the audited read of e-mail by moderators, and per-row audit entries for cascaded deletes.
+
+## RW6: the public site, first half (2026-11-27)
+
+**State.**
+- `e2e` with no names (the six files of the stage, run as the harness runs them: `dev/up.sh`, `dev/site-up.sh` for `https://api.realworld.show/api`, `dev/seed.sh`): **81 passed, 0 failed**.
+- `oracle` (all 13 Hurl files): 157 requests pass.
+- `dotnet build` (warnings as errors), `dotnet test` (architecture 6, module 74, host 61) and `--manifests=check` pass.
+- Conformance suite: 46 tests, 42 pass, 0 fail, 4 skipped (as in RW5).
+- `web/`: typecheck, 26 tests, build pass.
+- `site/`: `npm run typecheck`, `npm test` (53 tests) and `npm run build` pass.
+
+### Deviation: the whole site, not half of it
+
+The stage asks for the layout, auth, home, pagination, routes and error behaviour, and allows placeholders for the article, editor, profile, settings, comments, favorites and follow. But the stage's own e2e files reach those pages:
+- `navigation` creates articles in the editor, favorites from the feed, and counts the profile's tabs;
+- `error-handling` posts and deletes comments, updates settings and articles, follows and favorites (against mocks).
+
+So every page exists and works. The next stage's files (`articles`, `comments`, `social`, `settings`, `xss-security`, `null-fields`) have not been run.
+
+### How it is built
+
+- **Scaffolding by hand.** Nothing in Eolent makes a frontend that is not the kit's web project (FINDINGS RW6-1). `site/` copies the web project's `tsconfig.json` and tool versions; Tailwind, `@eolent/ui` and `@eolent/shell` are not in it.
+- **Kit packages:** `@eolent/core` and `@eolent/api-client` are tarballs vendored in `site/kit/`, as in `web/` (RW5).
+- **New packages:** `@tanstack/react-router` and `@tanstack/react-query` (MIT). The application had no licence list, so `site/THIRD-PARTY.md` is one: every package the site ships, with its licence.
+- **The typed client.** `site/openapi/openapi.yml` is a copy of the pinned `specs/api/openapi.yml`; `npm run api:generate` (openapi-typescript, as in `web/`) writes `src/generated/schema.d.ts`; `createClientFor<paths, …>` is typed by it, so a wrong path or body is a compile error.
+- **The error lines.** `parseError` reads any `{"errors": {...}}` body into the problem the client throws (as `fieldErrors`, see FINDINGS RW6-3). `errorMessages` turns it into lines:
+  - a field and its message ("email is invalid"), or the message alone for the key `message` (the mocks of the suite use it);
+  - a sentence for a failure without field errors;
+  - "Unable to connect to the server…" when `fetch` itself failed (anything that is not the client's `ApiError`).
+- **Text is never HTML:**
+  - article bodies go through `src/markdown.tsx`, a small renderer that builds React elements (no `dangerouslySetInnerHTML` anywhere);
+  - a link is kept only for http(s), mailto, `#…` and site paths;
+  - an avatar `src` only for http(s), else the default avatar.
+- **The session** (`src/session.ts`) is the kit's `AuthSession` (carried by `@eolent/core/react`'s `AuthProvider`). It adds the four states of the selectors contract. At start it reads `GET /api/user` with the stored token, which goes as `Token <jwt>`; every later call goes through the kit's client as `Bearer`. The answer decides the state:
+  - a user: authenticated, and the fresh token of the answer replaces the stored one;
+  - a 4xx: the token is dropped, unauthenticated;
+  - a 5xx, a network failure, or an answer that is not a user (empty or malformed 200): **unavailable**. The token is kept and the navbar says "Connecting… Retry". The site browses anonymously and tries again every 15 s.
+- **When the token is sent.** The client sends it only while the state is `authenticated`. Lists wait while the state is `loading`, so a bad stored token never turns a public read into a 401.
+- **A 401 on a change** (settings, comment, editor) shows the error and keeps the form; it does not sign the person out.
+- **Routes:** `src/router.tsx` defines them in code with TanStack Router (no file-based plugin):
+  - every route of the selectors contract, and a not-found page inside the layout for anything else;
+  - `?feed=following` and `?page=N` are validated search parameters (anything else is dropped);
+  - pagination links keep `feed` and set `page` (no `page` for page 1);
+  - `/?feed=following` and the protected pages (`/editor`, `/editor/:slug`, `/settings`) send a visitor to `/login`.
+- **Lists** have 10 articles a page (offset and limit). The page links are a window (first, last, current ±2) once there are more than 7 pages. The feed toggle's active tab is computed from the route, not by TanStack's automatic `active` class: every `Link` whose class is computed passes `activeProps={{}}`.
+- **The profile banner** is a `.user-info` only around a loaded profile. On a failure the suite expects exactly one element for `.profile-page, .user-info`.
+- **Fonts and icons** come from the CDNs that the specification's `<head>` names: Ionicons 2.0.1 from cdnjs, the fonts from Google Fonts. The stylesheet and the avatar are served from `site/public/`.
+- **Serving:** `dev/site-up.sh` builds into `.dev/site-dist` and serves it with `vite preview`, which answers `index.html` for any path, so deep links and refreshes work.
+  - The API address comes from `SITE_API_URL` (`VITE_API_URL` at build time; default `http://localhost:8000/api`).
+  - It is idempotent: a hash of the sources, the lock file and the address decides whether to rebuild and restart.
+  - A build by hand (`npm run build`) goes to `site/dist/`, which the served site never uses.
+  - pid and logs are under `.dev/`.
+- **CORS** (`src/RealWorld.Host/SiteCors.cs`): a default policy for the origins in `Site:Origins` (`appsettings.Development.json`: `http://localhost:3000`). It allows the methods GET, POST, PUT and DELETE and the headers Authorization, Content-Type, Accept and Accept-Language.
+  - It is registered only when the environment is Development; elsewhere the setting is ignored and no response carries a CORS header.
+  - `UseCors()` sits right after `UseRouting()`, so a preflight is answered before authentication and the error branch, and a 401 still carries the header the browser needs to read it.
+- **`dev/seed.sh`** makes the fixtures through the public API, with curl and jq:
+  - `johndoe` (`johndoe@example.com`, a development password, `SEED_PASSWORD` overrides it);
+  - two tagged articles and one comment on the older one, each made only while missing.
+  - The development database already had a `johndoe` with an unknown password. In that case the seed signs in as the bootstrap moderator (the development credentials) and sets johndoe's e-mail and password with the native `PATCH /api/v1/accounts/{id}` (If-Match). That is still the API, not the database.
+
+### Tests of this stage
+
+- `site/` (vitest, 53):
+  - **`session.test.ts`** checks the session:
+    - each answer of `GET /user` gives its state; the token is dropped on 400, 401, 403 and 404, and kept on 500, 503, a network failure, malformed JSON, an empty 200 and a non-user 200;
+    - the stored token goes as `Token`; the client sends none while the user is unconfirmed;
+    - the login stores the token and never the password; a refused login changes nothing;
+    - a login during the start wins; sign-out; the debug interface.
+  - **`api.test.ts`** checks `parseError` (what it reads and what it declines), the error lines, "Unable to connect" for a network failure, and the token header.
+  - **`markdown.test.tsx`**: `<script>` and `<img onerror>` stay text; `javascript:`, `data:` and `//` links are refused; the renderer does not loop on odd input.
+  - **`format.test.ts`**: avatars, page windows, page parsing, list offsets, the routes' search, editor tags, dates.
+  - **`app.test.tsx`** renders the whole app on a memory history:
+    - the navbar links for a visitor and a user;
+    - "Connecting" with the token kept and the feed still loading;
+    - the not-found page;
+    - the list renders its text as text, keeps tag order and paginates (offset 10 on page 2);
+    - the feed and the protected pages send a visitor (or a refused token) to `/login`;
+    - the sign-in page lists the API's errors.
+- `SiteCorsTests` (host, real database):
+  - a Production host sends no CORS header, even with `Site:Origins` set;
+  - a Development host answers the preflight for `http://localhost:3000` (204, Authorization and Content-Type allowed) and puts the header on a 401 with the RealWorld body;
+  - another origin gets nothing.
+
+### Left
+
+- The next stage's pages are built but unchecked against their e2e files.
+- The site is not in `deploy/` (no image, no proxy route). A deployment would serve it from the same origin as `/api` and needs no CORS.
+- As before: the audited read of e-mail by moderators, and per-row audit entries for cascaded deletes.
