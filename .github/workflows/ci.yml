@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  application:
+    name: build, test, oracle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hurl
+        run: |
+          curl -fsSL -o hurl.deb https://github.com/Orange-OpenSource/hurl/releases/download/8.1.0/hurl_8.1.0_amd64.deb
+          sudo dpkg -i hurl.deb
+          hurl --version | head -n 1
+      - name: Pinned RealWorld inputs
+        run: build/fetch-realworld.sh
+      # The Eolent packages are not on nuget.org yet: build them from the pinned commit of eolent-dotnet (docs/getting-started.md there). The repository is private; the secret holds a read-only token.
+      - name: Eolent packages from the pinned commit
+        env:
+          EOLENT_DOTNET_SOURCE: https://x-access-token:${{ secrets.EOLENT_DOTNET_READ_TOKEN }}@github.com/eolent/eolent-dotnet.git
+        run: |
+          [[ -n "${{ secrets.EOLENT_DOTNET_READ_TOKEN }}" ]] || { echo "The secret EOLENT_DOTNET_READ_TOKEN (read access to eolent/eolent-dotnet) is not set."; exit 1; }
+          build/pack-eolent.sh
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build (warnings are errors)
+        run: |
+          source .cache/eolent-env.sh
+          sln=$(ls *.slnx *.sln | head -n 1)
+          dotnet restore "$sln"
+          dotnet build "$sln" --no-restore -c Release -warnaserror
+      - name: Tests
+        run: |
+          source .cache/eolent-env.sh
+          dotnet test "$(ls *.slnx *.sln | head -n 1)" --no-build -c Release
+      - name: Manifests match the endpoints
+        run: |
+          source .cache/eolent-env.sh
+          dotnet run --project "$(ls -d src/*.Host/*.Host.csproj | head -n 1)" -c Release --no-build -- --manifests=check
+      - name: The Hurl files of every stage accepted so far
+        run: |
+          source .cache/eolent-env.sh
+          export RW_INPUTS="$PWD/.cache/realworld" ORACLE_FILES="$(tr '\n' ' ' < build/oracle-files.txt)"
+          agent/oracle.sh
