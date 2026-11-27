@@ -1,5 +1,15 @@
-# eolent-realworld
+# RealWorld
 
-[RealWorld](https://github.com/realworld-apps/realworld) ("Conduit") on the Eolent code stack, built by an agent from the RealWorld inputs alone. See [agent/README.md](agent/README.md) for how it is built and recorded, and [PROVENANCE.md](PROVENANCE.md) (once a stage is accepted) for which run made which part.
+An application on [Eolent](https://github.com/eolent/eolent).
 
-Private until the Eolent code repositories go public.
+```bash
+dotnet restore
+dotnet test
+dotnet run --project src/RealWorld.Host     # needs PostgreSQL: set APP_CONNECTION, or use the default in Program.cs
+```
+
+To sign in you need an identity provider and a first tenant: "Run it locally" in [AGENTS.md](AGENTS.md) starts a local reference provider (`deploy/reference-idp` of eolent-dotnet) and lists the known gotchas.
+
+See [AGENTS.md](AGENTS.md) for the layout, how to add a module and the rules.
+
+To run it for real on a machine of your own (HTTPS, PostgreSQL, backups and a tested restore), follow [DEPLOYMENT.md](DEPLOYMENT.md).

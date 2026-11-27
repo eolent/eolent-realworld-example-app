@@ -1,0 +1,167 @@
+{
+  "manifestVersion": "0.2",
+  "name": "conduit",
+  "version": "0.1.0-alpha.0",
+  "displayName": "Conduit",
+  "description": "Conduit, the RealWorld blogging platform: accounts, and in later stages articles, comments, tags, favorites and follows. Its native API is under /api/v1; the RealWorld API under /api calls the same use cases.",
+  "permissions": [
+    {
+      "name": "Conduit.Articles",
+      "displayName": "Articles"
+    },
+    {
+      "name": "Conduit.Articles.Read",
+      "displayName": "Read articles",
+      "parent": "Conduit.Articles"
+    },
+    {
+      "name": "Conduit.Articles.Create",
+      "displayName": "Write articles",
+      "description": "The author is the caller.",
+      "parent": "Conduit.Articles"
+    },
+    {
+      "name": "Conduit.Articles.Update",
+      "displayName": "Change own articles",
+      "parent": "Conduit.Articles"
+    },
+    {
+      "name": "Conduit.Articles.Delete",
+      "displayName": "Delete own articles",
+      "parent": "Conduit.Articles"
+    },
+    {
+      "name": "Conduit.Articles.Moderate",
+      "displayName": "Moderate articles",
+      "description": "With Conduit.Articles.Delete: delete another's article through the native Delete operation.",
+      "parent": "Conduit.Articles"
+    },
+    {
+      "name": "Conduit.Comments",
+      "displayName": "Comments"
+    },
+    {
+      "name": "Conduit.Comments.Read",
+      "displayName": "Read comments",
+      "parent": "Conduit.Comments"
+    },
+    {
+      "name": "Conduit.Comments.Create",
+      "displayName": "Write comments",
+      "parent": "Conduit.Comments"
+    },
+    {
+      "name": "Conduit.Comments.Delete",
+      "displayName": "Delete own comments",
+      "parent": "Conduit.Comments"
+    },
+    {
+      "name": "Conduit.Comments.Moderate",
+      "displayName": "Moderate comments",
+      "description": "With Conduit.Comments.Delete: delete another's comment.",
+      "parent": "Conduit.Comments"
+    },
+    {
+      "name": "Conduit.Accounts",
+      "displayName": "Accounts"
+    },
+    {
+      "name": "Conduit.Accounts.Read",
+      "displayName": "Read accounts",
+      "description": "Moderators only: the only reader of other accounts' e-mail addresses.",
+      "parent": "Conduit.Accounts"
+    },
+    {
+      "name": "Conduit.Accounts.Update",
+      "displayName": "Change accounts",
+      "description": "Moderators only: change another account (never its moderator flag).",
+      "parent": "Conduit.Accounts"
+    },
+    {
+      "name": "Conduit.Accounts.SetModerator",
+      "displayName": "Promote and demote moderators",
+      "description": "Moderators only; the last moderator cannot be demoted.",
+      "parent": "Conduit.Accounts"
+    }
+  ],
+  "entities": [
+    {
+      "name": "Account",
+      "tenancy": "tenantScoped",
+      "auditing": true,
+      "sensitiveProperties": [
+        "passwordHash"
+      ],
+      "description": "A person who writes on Conduit: username, e-mail address, bio, image, the hash of the password and the moderator flag. Made by registration only."
+    }
+  ],
+  "errors": [
+    {
+      "code": "Conduit.Accounts.UsernameTaken",
+      "status": 409,
+      "description": "Another account has this username."
+    },
+    {
+      "code": "Conduit.Accounts.EmailTaken",
+      "status": 409,
+      "description": "Another account has this e-mail address."
+    },
+    {
+      "code": "Conduit.Accounts.LastModerator",
+      "status": 409,
+      "description": "The last moderator cannot be demoted."
+    }
+  ],
+  "operations": [
+    {
+      "operationId": "conduitAccountsList",
+      "method": "GET",
+      "path": "/api/v1/accounts",
+      "description": "The Accounts of the current tenant.",
+      "permission": "Conduit.Accounts.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Account"
+    },
+    {
+      "operationId": "conduitAccountsGet",
+      "method": "GET",
+      "path": "/api/v1/accounts/{accountId}",
+      "description": "One Account of the current tenant.",
+      "permission": "Conduit.Accounts.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Account"
+    },
+    {
+      "operationId": "conduitAccountsUpdate",
+      "method": "PATCH",
+      "path": "/api/v1/accounts/{accountId}",
+      "description": "Change an Account (JSON Merge Patch): username, e-mail address, bio, image and password.",
+      "permission": "Conduit.Accounts.Update",
+      "tenancy": "tenantScoped",
+      "entity": "Account"
+    },
+    {
+      "operationId": "conduitAccountsSetModerator",
+      "method": "POST",
+      "path": "/api/v1/accounts/{accountId}/actions/set-moderator",
+      "description": "Promote an account to moderator or demote it; the last moderator cannot be demoted.",
+      "permission": "Conduit.Accounts.SetModerator",
+      "tenancy": "tenantScoped",
+      "entity": "Account"
+    },
+    {
+      "operationId": "conduitMeAccessGet",
+      "method": "GET",
+      "path": "/api/v1/me/access",
+      "description": "What the current caller may do in the current tenant: the permissions and the features.",
+      "tenancy": "tenantScoped"
+    }
+  ],
+  "localization": {
+    "defaultCulture": "en",
+    "resources": [
+      "i18n/en.json",
+      "i18n/cs.json"
+    ]
+  }
+}

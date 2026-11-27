@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>RealWorld.Conduit.Api</RootNamespace>
+    <Description>The Conduit module: its manifest, its registration and its operations.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Eolent.Kernel.AspNetCore" />
+    <PackageReference Include="Eolent.Kernel" />
+    <PackageReference Include="Eolent.Architecture" PrivateAssets="all" ExcludeAssets="compile;runtime" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="module.json" />
+    <EmbeddedResource Include="i18n\**\*.json" LogicalName="i18n/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RealWorld.Conduit.Application\RealWorld.Conduit.Application.csproj" />
+    <ProjectReference Include="..\RealWorld.Conduit.Contracts\RealWorld.Conduit.Contracts.csproj" />
+    <ProjectReference Include="..\RealWorld.Conduit.Infrastructure\RealWorld.Conduit.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

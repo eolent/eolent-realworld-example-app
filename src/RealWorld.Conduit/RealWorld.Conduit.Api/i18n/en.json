@@ -1,0 +1,8 @@
+{
+  "Conduit.Accounts.UsernameTaken.Title": "The username is taken",
+  "Conduit.Accounts.UsernameTaken.Detail": "Another account has this username.",
+  "Conduit.Accounts.EmailTaken.Title": "The e-mail address is taken",
+  "Conduit.Accounts.EmailTaken.Detail": "Another account has this e-mail address.",
+  "Conduit.Accounts.LastModerator.Title": "The last moderator",
+  "Conduit.Accounts.LastModerator.Detail": "The last moderator cannot be demoted; promote another account first."
+}
