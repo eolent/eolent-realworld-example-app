@@ -62,4 +62,4 @@ jobs:
         if: hashFiles('deploy/check.sh') != ''
         run: |
           source .cache/eolent-env.sh
-          HURL_DIR="$PWD/.cache/realworld/specs/api/hurl" bash deploy/check.sh
+          NUGET_FEED="$PWD/build/eolent-feed" HURL_DIR="$PWD/.cache/realworld/specs/api/hurl" bash deploy/check.sh
