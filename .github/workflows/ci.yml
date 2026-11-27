@@ -64,13 +64,6 @@ jobs:
           source .cache/eolent-env.sh
           export RW_INPUTS="$PWD/.cache/realworld" ORACLE_FILES="$(tr '\n' ' ' < build/oracle-files.txt)"
           agent/oracle.sh --running
-<<<<<<< HEAD
-      - name: The Compose stack builds, starts and answers the Hurl files
-        if: hashFiles('deploy/check.sh') != ''
-        run: |
-          source .cache/eolent-env.sh
-          NUGET_FEED="$PWD/build/eolent-feed" HURL_DIR="$PWD/.cache/realworld/specs/api/hurl" bash deploy/check.sh
-=======
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -95,4 +88,8 @@ jobs:
           source .cache/eolent-env.sh
           export RW_INPUTS="$PWD/.cache/realworld" RW_CACHE="$PWD/.cache" E2E_FILES="$(tr '\n' ' ' < build/e2e-files.txt)"
           agent/e2e.sh
->>>>>>> origin/main
+      - name: The Compose stack builds, starts and answers the Hurl files
+        if: hashFiles('deploy/check.sh') != ''
+        run: |
+          source .cache/eolent-env.sh
+          NUGET_FEED="$PWD/build/eolent-feed" HURL_DIR="$PWD/.cache/realworld/specs/api/hurl" bash deploy/check.sh
