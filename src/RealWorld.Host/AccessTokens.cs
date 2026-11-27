@@ -55,6 +55,18 @@ public sealed class JwtAccessTokenIssuer : IAccessTokenIssuer
     public string Issue(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
+        return Issue(account.Id, account.TenantId);
+    }
+
+    /// <summary>A token for <paramref name="subject"/> in <paramref name="tenant"/>, or a host-level one (no <c>tenant_id</c>) when it is null. Only the host's own code calls it (accounts, and the development principals).</summary>
+    public string Issue(Guid subject, Guid? tenant)
+    {
+        var claims = new Dictionary<string, object> { [EolentClaims.Subject] = subject.ToString() };
+        if (tenant is { } tenantId)
+        {
+            claims[EolentClaims.Tenant] = tenantId.ToString();
+        }
+
         var now = _time.GetUtcNow().UtcDateTime;
         return _handler.CreateToken(new SecurityTokenDescriptor
         {
@@ -64,11 +76,7 @@ public sealed class JwtAccessTokenIssuer : IAccessTokenIssuer
             NotBefore = now,
             Expires = now + _options.Lifetime,
             SigningCredentials = _credentials,
-            Claims = new Dictionary<string, object>
-            {
-                [EolentClaims.Subject] = account.Id.ToString(),
-                [EolentClaims.Tenant] = account.TenantId.ToString(),
-            },
+            Claims = claims,
         });
     }
 

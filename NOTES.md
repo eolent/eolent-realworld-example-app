@@ -221,3 +221,67 @@ Those tests cover the rules of decisions 4 to 7 that the Hurl files do not reach
 - As before: the audited read of e-mail by moderators (RW1).
 - The web project (later stages).
 - Per-row audit entries for comments and favorites removed by an article's cascade (see FINDINGS RW4-5).
+
+## RW5: the native surface and the admin screens (2026-11-27)
+
+**State.** `oracle` (all 13 files): 157 requests pass. The Eolent conformance suite (`dev/conformance.sh`, against the application of `dev/up.sh`): 46 tests, **42 pass, 0 fail, 4 skipped** (the `concurrency` capability and the three `hostSwitch` tests; see below). `dotnet build` (warnings as errors), `dotnet test` (architecture 6, module 74, host 59) and `--manifests=check` pass. In `web/`: `npm run typecheck`, `npm test` (26 tests) and `npm run build` pass, and `docker build` of `web/` succeeds. `dev/up.sh` twice in a row, `dev/down.sh`, then `oracle` (which runs both) work.
+
+### The conformance suite
+
+- **`dev/conformance.sh`** starts nothing. It checks that the host answers on `:8000` and that `dev/up.sh` built it, gets the callers' tokens from the host and runs `node --test "$EOLENT_CONFORMANCE"/tests/*.test.mjs` with `EOLENT_FIXTURES=dev/conformance/fixtures.json`. The tokens go into the process environment only, never into a file or the output.
+- **The tokens come from a host mode, `--dev-principals=<tenant B id>`** (`src/RealWorld.Host/DevelopmentPrincipals.cs`). It signs with the host's own issuer (`JwtAccessTokenIssuer`, which got an `Issue(subject, tenant)` overload). It cannot be used in Production, for three reasons:
+  - it refuses (exit 2) unless the environment is Development **and** the configured key is the development key (`StartupChecks.DevelopmentSigningKey`);
+  - a Production host refuses to start with that key at all, so a token it prints is never valid there;
+  - in Production the startup checks stop the process before the mode is even reached.
+  - Tests check the refusal for Production, Staging, another key and no key, and that nothing in the database is touched.
+- **The callers of the fixtures:**
+  - **tenantA**: the bootstrap moderator of the one tenant.
+  - **tenantB**: the moderator `conformance-b` of a second tenant `0193a1b2-…-b0b0` (slug `conformance-b`). The helper creates both once, through `TenantService.CreateAsync` (no administrator) and `AccountService.EnsureModeratorAsync`. **Deviation from decision 2 (single tenant), in development databases only:** the suite's schema requires two tenants, and "another tenant's entity looks like a nonexistent one" cannot be checked with one. Tenant B is invisible to the RealWorld surface: no request without a tenant B token reaches it, and only this helper mints such tokens.
+  - **tenantALimited**: a token of tenant A whose `sub` names no account. The grant store gives it nothing, which is "a user of tenant A who holds none of the permissions".
+  - **host**: a token without `tenant_id`. It holds nothing (403).
+  - **No hostSwitch**: RealWorld has no host operators, and nobody holds the tenant-switching permission. Its three tests are skipped. The fixtures are right here, not the application.
+- **The resource is `Article`** (`/api/v1/articles`, `createBody` with title, description and body, `updateBody` the title, sort `createdAt`). The suite adds a `name` property to its create bodies; the native create ignores unknown properties.
+- **Capabilities: `idempotency`, `localization` (cs), `audit`, but not `concurrency`.** The suite's concurrency test expects 428 for a PATCH without `If-Match`. Decision 9 makes the update last-write-wins with `.RetriesOnConflict()`, and the kernel documents that as excluding `RequiresIfMatch`. The application is right by the brief, so the fixtures leave the capability out. (`Account`, whose PATCH requires If-Match, cannot be the resource: it has no create.)
+- **Application changes the suite showed to be needed:**
+  - **Moderators read the audit log.** The audit tests read `/api/v1/audit-logs` as tenant A and tenant B, and nobody held `Audit.AuditLogs.Read`. A host decorator `RealWorldGrantStore` adds it to the moderator set, so the module does not name another module's permission. **Deviation:** this is a permission beyond the brief's table, given to the role that already reads accounts and e-mail addresses.
+  - **The native article PATCH evaluates an `If-Match` that is sent** (412 `Eolent.PreconditionFailed` when it is stale) and still needs none. Before, a stale `If-Match` was silently overwritten (FINDINGS RW5-6). The generated admin form sends `If-Match`, so its "changed meanwhile" notice now works. The description lists the 412. A host test checks: no header gives 200, a stale header gives 412 and no change, the current one gives 200.
+- The suite writes articles into the RealWorld tenant, authored by the bootstrap moderator; they appear in `GET /api/articles` of the development database. The Hurl suite still passes with them.
+
+### The admin screens (`web/`)
+
+- **Made with** `add_web_project` (`eolent web add`). The kit tarballs are vendored in `web/kit/` and referenced as `file:kit/<tarball>`, not by the absolute path of `$EOLENT_KIT`. The template's `Dockerfile` already expects a `kit/` folder, and an absolute path would tie `package.json` to this machine.
+- **Screens:** `eolent entity add --ui` refuses an entity that exists (FINDINGS RW5-1). So I generated the same module and entities, with the same fields and `--ui`, in a throwaway application in the scratchpad (`eolent new RealWorld --web`, `module add Conduit --entity Account ... --ui`, `entity add Article ... --ui`, `entity add Comment ... --ui`) and copied `web/src/modules/conduit/*` and `web/src/modules/index.ts`. `sync_web_client` then typed them against the real host, and the type checker showed where the generated screens assumed operations the native API does not have. The edits:
+  - **Account:** no create form, button or "+ Create" entry. Accounts come from registration only, and `Conduit.Accounts.Create` does not exist.
+  - **Article:** no body column, because a native list item has no body.
+  - **Comment:** the detail is read-only, because there is no comment update. The create form asks for `articleId`, and the list shows the number.
+- **Remove action** (`web/src/modules/conduit/remove.tsx`): a button in each row of the article and comment lists, with a `ConfirmDialog`. It sends the native `DELETE` with `If-Match` from the row's version. It is gated by `Conduit.Articles.Moderate` / `Conduit.Comments.Moderate` only, both on the cell and on the button. A member, who holds `Delete`, sees none, not even on its own rows. The backend checks again: a moderator's native delete is the only moderated delete.
+- **Sign-in:** `web/src/session.ts` is an `AuthSession` over `POST /api/users/login`, plus `login(email, password)`. `signIn` and `completeSignIn` do nothing, because there is no redirect. The sign-in page of `App.tsx` is a form that calls `login`. Details:
+  - The token is kept in `sessionStorage`, as the kit's OIDC session keeps its tokens; the password is never stored.
+  - The session does not renew. When the token expires (a day), `hasEnded` shows "Your session has ended", and a 401 of the host invalidates it.
+  - `oidc-client-ts`, the `VITE_*` settings, the `/callback` handling, the Dockerfile's build arguments and the identity provider in the Caddyfile's CSP are gone. The CSP is `connect-src 'self'`.
+  - The development server proxies to `:8000`, the port of `dev/up.sh`.
+- **What a person sees** is the kit's own gating, from `GET /api/v1/me/access` (route and menu permissions of the generated registration): a member sees Articles and Comments, and a moderator also Accounts.
+- **Deploy kit:** the `web` profile is on in `deploy/.env.example`, and `compose.yaml` builds `web/` without identity-provider arguments. The image build was checked; the compose stack was not run.
+- **No package was added.** `oidc-client-ts` was removed, and the rest is the template's list. The application ships no licence list (none was found), so there was no row to add.
+
+### Tests of this stage
+
+- `web/src/modules/conduit/moderation.test.tsx`:
+  - a member sees no remove button on its own article (the list and the detail) or its own comment;
+  - a moderator sees exactly one remove button per article and per comment row, whoever wrote it, and the remove sends `DELETE` with the row's `If-Match`;
+  - `Delete` without `Moderate` shows none, and `Moderate` shows one;
+  - a member has no Account route or menu entry but has the Article and Comment ones; a moderator has the Account screen; a caller without permissions has nothing.
+  - A mutation check (gating on `Delete`) made two of these fail.
+- `web/src/session.test.ts`: the login request and the stored user (no password stored), a refused login, expiry as an ended session, sign-out not counted as ended, and `invalidate`.
+- The generated tests were kept where they still describe the screens. Changed: account create tests removed, the comment create fills in `articleId`, the comment update test became "read-only".
+- `NativeSurfaceTests` (host, real database):
+  - the description lists the native operations of Account, Article and Comment and no `/api/*` path;
+  - the If-Match behaviour of the article PATCH;
+  - moderators read the audit log and members do not (members hold no `Moderate` and no `Accounts` permission);
+  - the dev helper's refusals; in Development it creates tenant B and its moderator once (run twice).
+
+### Left
+
+- The RealWorld site (Vite, TanStack, the shared stylesheet) and the Playwright suite: later stages.
+- No set-moderator action in the Account screen (the native operation exists; the stage did not ask for it).
+- As before: the audited read of e-mail by moderators, and per-row audit entries for cascaded deletes.

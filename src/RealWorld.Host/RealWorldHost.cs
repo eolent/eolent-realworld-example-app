@@ -87,8 +87,9 @@ public static class RealWorldHost
         builder.Services.AddEolentAuthorization();
         builder.Services.AddEolentPermissionTenantSwitch();
 
-        // The grants: every account holds the member set, a moderator also the moderator set (no identity module, no roles).
-        builder.Services.AddScoped<IGrantStore>(static provider => provider.GetRequiredService<ConduitGrantStore>());
+        // The grants: every account holds the member set, a moderator also the moderator set and the read of the audit log (no identity module, no roles).
+        builder.Services.AddScoped<RealWorldGrantStore>();
+        builder.Services.AddScoped<IGrantStore>(static provider => provider.GetRequiredService<RealWorldGrantStore>());
         builder.Services.AddSingleton<IFeatureOverrideStore, InMemoryFeatureOverrideStore>();
         builder.Services.AddSingleton<ISettingStore, InMemorySettingStore>();
         builder.Services.AddEolentSettings();
@@ -162,6 +163,12 @@ public static class RealWorldHost
             await File.WriteAllTextAsync(path, OpenApiDocument.Build(((IEndpointRouteBuilder)app).DataSources, description).ToJsonString(new JsonSerializerOptions { WriteIndented = true })).ConfigureAwait(false);
             Console.WriteLine($"The API description is in {path}.");
             return 0;
+        }
+
+        // `--dev-principals=<tenant B id>` prints the tokens of the conformance suite's callers (Development and the development key only; see DevelopmentPrincipals).
+        if (DevelopmentPrincipals.IsRequested(args))
+        {
+            return await DevelopmentPrincipals.RunAsync(app, args).ConfigureAwait(false);
         }
 
         // `dotnet run -- --migrate` applies the application's migrations and exits: 0 when the schema is current, 1 with the reason when it cannot be.
