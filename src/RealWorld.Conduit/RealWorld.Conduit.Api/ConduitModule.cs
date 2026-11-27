@@ -23,6 +23,9 @@ public sealed class ConduitModule : EolentModule
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IModuleModel, AccountModel>());
         services.TryAddScoped<IAccountStore, EfAccountStore>();
         services.TryAddScoped<AccountService>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IModuleModel, FollowModel>());
+        services.TryAddScoped<IFollowStore, EfFollowStore>();
+        services.TryAddScoped<ProfileService>();
         services.TryAddScoped<ConduitGrantStore>();
 
         // Other modules use this one only through its Contracts project (ADR 0009).

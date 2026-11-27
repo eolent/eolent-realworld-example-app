@@ -30,6 +30,7 @@ public static class ConduitEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapConduitRealWorldUsers();
+        endpoints.MapConduitRealWorldProfiles();
         return endpoints;
     }
 }

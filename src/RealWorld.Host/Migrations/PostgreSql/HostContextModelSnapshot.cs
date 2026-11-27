@@ -433,6 +433,65 @@ namespace RealWorld.Host.Migrations.PostgreSql
 
                     b.ToTable("conduit_accounts", (string)null);
                 });
+
+            modelBuilder.Entity("RealWorld.Conduit.Domain.Follow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("FolloweeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FollowerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FolloweeId");
+
+                    b.HasIndex("FollowerId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "FolloweeId");
+
+                    b.HasIndex("TenantId", "FollowerId", "FolloweeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_conduit_follows_pair");
+
+                    b.ToTable("conduit_follows", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_conduit_follows_not_self", "\"FollowerId\" <> \"FolloweeId\"");
+                        });
+                });
+
+            modelBuilder.Entity("RealWorld.Conduit.Domain.Follow", b =>
+                {
+                    b.HasOne("RealWorld.Conduit.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("FolloweeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RealWorld.Conduit.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("FollowerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
 #pragma warning restore 612, 618
         }
     }

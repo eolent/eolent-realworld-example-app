@@ -1,2 +1,4 @@
 auth
 errors_auth
+errors_profiles
+profiles
