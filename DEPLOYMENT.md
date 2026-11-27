@@ -1,25 +1,31 @@
 # Deploying RealWorld
 
-This is the reference deployment: **one machine with Docker**, PostgreSQL, the host, and Caddy in front of them with HTTPS and the web project. It is what `deploy/` sets up. What the checks of the Eolent repository run on a generated application is: the first migration, the images, the start of the stack in order, readiness, the first tenant in the database, the proxy and the web project (plain http), a backup taken while the application writes, the restore drill, and the recovery after the database volume is deleted. What they do **not** run, and you should try once on your machine before you rely on it: a real domain and its certificate, the cron example, an upgrade and a rollback, signing in at your identity provider, and the host operator steps. It is not high availability: a restart of the host is a short outage, and there is one database. That is the right size for a first deployment and for many small ones. See "What this does not cover" at the end.
+This is the reference deployment: **one machine with Docker**, with PostgreSQL, the host (Production), and Caddy in front of them. Caddy serves the public Conduit site with HTTPS, and the admin web project. It is what `deploy/` sets up.
+
+What has been run is `deploy/check.sh` on one machine, over plain http. It does the following:
+
+- builds the images;
+- starts the stack in order (database, migrations, host, Caddy) from empty volumes;
+- checks that the site, a deep link, both APIs and the admin answer, and that `/health` is not public;
+- runs the 13 RealWorld Hurl files through Caddy;
+- removes everything.
+
+The `deploy/` scripts (`backup.sh`, `restore-drill.sh`, `restore.sh`) come from the Eolent template. This application has not run them.
+
+Try these once on your machine before you rely on them: a real domain and its certificate, the cron example, an upgrade and a rollback, and a backup with its restore.
+
+It is not high availability: a restart of the host is a short outage, and there is one database. That is the right size for a demonstration and for a small site. See "What this does not cover" at the end.
 
 ## What you need
 
 - **A machine** running Linux with Docker Engine and the Compose plugin (`docker compose version` works), ports 80 and 443 reachable from the internet, and a few gigabytes of disk. A small virtual server is enough to start.
 - **A domain name** that points at the machine (an `A` or `AAAA` record). Caddy gets and renews the certificate by itself; for that it must be able to answer on port 80 and 443.
-- **An identity provider** of yours (ZITADEL, Keycloak, Entra ID, ...). It is not part of this setup: the reference provider of `deploy/reference-idp` in the Eolent repository is for local use only. What the application needs from it is in "Sign in in production" of [AGENTS.md](AGENTS.md): JWT access tokens, a `tenant_id` claim for a user of a tenant, `email` and `email_verified`, the audience of your API, a public client for the web project (authorization code with PKCE, `offline_access`) with the redirect URI `https://<your domain>/callback` and the post-logout redirect URI `https://<your domain>`.
-- **On your own machine**, once, before the first deployment: the first database migration.
+- **No identity provider.** RealWorld signs people in itself: accounts are its own, and the host issues its own tokens.
+- **The Eolent packages.** They are not on nuget.org yet. Give the build a folder of their `.nupkg` files: `deploy/nuget-feed/`, or the folder that `NUGET_FEED` names in `.env` (see `deploy/nuget-feed/README.md`).
 
-## 1. The first migration (your machine)
+## 1. The migrations
 
-The application owns its migrations. Nothing creates the database schema in Production until you have one:
-
-```bash
-dotnet tool install --global dotnet-ef        # once
-eolent migrations add Initial                  # writes src/RealWorld.Host/Migrations/PostgreSql
-git add -A && git commit -m "The first migration"
-```
-
-Commit the `packages.lock.json` files too (they come from `dotnet restore`; the image restores in locked mode). Every later change of an entity needs a migration of its own (`eolent migrations add <Name>`).
+The migrations are in `src/RealWorld.Host/Migrations` and are part of the repository. The `migrate` service applies them at every start, before the host starts. A change of an entity needs a migration of its own (`eolent migrations add <Name>`).
 
 ## 2. Put the application on the machine
 
@@ -31,7 +37,7 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-While the Eolent packages are not on nuget.org, the build needs them from somewhere: put the `.nupkg` files in a folder `.nuget-feed` next to the solution and let `nuget.config` name it (`<add key="local" value="./.nuget-feed" />`). The `Dockerfile` copes with that folder. This note goes away when the packages are published.
+While the Eolent packages are not on nuget.org, copy their `.nupkg` files into `deploy/nuget-feed/` (or set `NUGET_FEED`). The host image restores from that folder and from nuget.org. This note goes away when the packages are published.
 
 ## 3. Fill in `deploy/.env`
 
@@ -39,17 +45,19 @@ While the Eolent packages are not on nuget.org, the build needs them from somewh
 
 | Variable | What to put | Where it comes from |
 |---|---|---|
-| `SITE_ADDRESS` | the domain, for example `app.example.com`; `:80` is plain http, for a test | your DNS |
+| `SITE_ADDRESS` | the domain of the public site, for example `conduit.example.com` (Caddy gets the certificate); `:80` is plain http, for a demonstration | your DNS |
+| `ADMIN_ADDRESS` | the admin: `:8081` (plain http on `ADMIN_PORT`, the default) or a second domain such as `admin.example.com` | your DNS |
+| `HTTP_PORT`, `HTTPS_PORT`, `ADMIN_PORT`, `PUBLISH_IP` | only to move the published ports, or to publish on one interface only (`127.0.0.1`) | you |
 | `POSTGRES_PASSWORD` | a long random password, **hexadecimal only** (`openssl rand -hex 24`): it goes into a connection string | you |
-| `AUTHENTICATION_AUTHORITY` | the **https** issuer of your identity provider | the provider |
-| `AUTHENTICATION_AUDIENCE` | the id of your API at the provider (the `aud` the tokens carry) | the provider |
-| `WEB_CLIENT_ID`, `WEB_SCOPE` | the web client's id, and its scopes: `openid profile email`, the scope that puts the audience into the access token, and `offline_access` | the provider |
-| `TENANT_BOOTSTRAP_ENABLED`, `TENANT_SLUG`, `TENANT_NAME`, `TENANT_ADMINISTRATOR_EMAIL` | the first tenant and the **verified** e-mail address of its administrator (see step 5) | you |
-| `HOST_OPERATOR_ISSUER`, `HOST_OPERATOR_SUBJECT` | the `iss` and `sub` of your own token, to create further tenants through the API (optional) | the provider |
-| `COMPOSE_PROFILES` | `web` (the public service with the web project); remove the line if the application has no `web/` folder | |
+| `CONDUIT_SIGNING_KEY` | the HS256 key of the tokens: at least 32 bytes (`openssl rand -hex 32`) | you |
+| `CONDUIT_MODERATOR_USERNAME`, `CONDUIT_MODERATOR_EMAIL`, `CONDUIT_MODERATOR_PASSWORD` | the first moderator, created at the first start; the password has at least 12 characters | you |
+| `COMPOSE_PROFILES` | `web` (Caddy with the site and the admin); without it, only the database, the migrations and the host start | |
+| `NUGET_FEED` | a folder of the Eolent `.nupkg` files, while they are not on nuget.org (default `./nuget-feed`) | |
 | `OUTBOX_RETAIN_DELIVERED` | how long the host keeps the events it has delivered before it deletes them (`7.00:00:00`, seven days, when empty; `0` keeps them for ever) | you |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | where to send traces and metrics, or nothing | your collector |
 | `OTEL_SERVICE_NAME` | the service name in the telemetry (the application's name when empty) | you |
+
+Compose refuses to start when `SITE_ADDRESS`, `POSTGRES_PASSWORD`, `CONDUIT_SIGNING_KEY`, `CONDUIT_MODERATOR_EMAIL` or `CONDUIT_MODERATOR_PASSWORD` is empty. The host itself refuses a signing key that is short or is the development value, and a moderator password that is short or is the development value.
 
 ## 4. Start it
 
@@ -58,7 +66,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-What happens, in this order: `postgres` starts and becomes healthy; `migrate` (the host image run with `--migrate`) applies the migrations and exits; only then `host` starts; `caddy` serves the web project, gets the certificate and proxies `/api` and `/openapi` to the host. Only `caddy` is published.
+What happens, in this order: `postgres` starts and becomes healthy; `migrate` (the host image run with `--migrate`) applies the migrations and exits; only then `host` starts; `caddy` serves the public site on `SITE_ADDRESS` and the admin on `ADMIN_ADDRESS`, gets the certificates, and proxies `/api` (both surfaces) and `/openapi` to the host on both addresses. Only `caddy` is published.
 
 Check it:
 
@@ -66,18 +74,22 @@ Check it:
 docker compose ps                                                           # migrate: exited (0); the others: running (healthy)
 docker compose exec host wget -qO- http://localhost:8080/health/ready       # {"status":"ready"}
 curl -I https://app.example.com/                                            # 200, with a certificate
-curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/v1/me/access   # 401: the API needs a token
+curl -s https://app.example.com/api/tags                                    # {"tags":[]} on a new database
+curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/user  # 401: the API needs a token
 ```
 
 `/health/ready` is deliberately not reachable from outside (Caddy does not route `/health`); you read it inside the network, as above. When the host is not ready the body is a status and reason codes (`database_unreachable`, `migrations_pending`, `not_ready`), and the log of the host says why.
 
 If `migrate` does not finish, read its log (`docker compose logs migrate`): the reason is the first thing it prints (no migration yet, a database that was made from the model, a database that does not answer).
 
-## 5. The first tenant and the first sign-in
+## 5. The tenant and the first moderator
 
-Set `TENANT_BOOTSTRAP_ENABLED=true` (with the slug, name and administrator's e-mail of step 3) **before the first start**: it is `false` in `.env.example`, and with it off the host creates no tenant. With it on, the host creates the first tenant at its start and an **invitation** for `TENANT_ADMINISTRATOR_EMAIL`. The person signs in at your identity provider with that address, **verified**, and is bound to the invitation: they become the tenant's administrator. An unverified address never binds. Anyone else needs an invitation from that administrator (`POST /api/v1/users`) before they can sign in: nobody signs themselves in (`Identity:AutoProvision` is off).
+There is one tenant, from `Tenants:Bootstrap` in `appsettings.json`. The host creates it at its first start. The host also creates the first moderator from the `CONDUIT_MODERATOR_*` variables, but only while no moderator exists.
 
-Your identity provider must put the tenant's id into that person's tokens as the `tenant_id` claim; the host logs the id of the tenant it created. A host operator (set `HOST_OPERATOR_ISSUER` and `HOST_OPERATOR_SUBJECT` once) creates further tenants with `POST /api/v1/tenants`.
+- The moderator signs in on the site or the admin with that e-mail and password.
+- Anybody can register on the site.
+- A moderator makes another account a moderator through the admin (`POST /api/v1/accounts/{id}/actions/set-moderator`).
+- Changing the variables later creates no second moderator.
 
 ## 6. Upgrades and rollbacks
 
@@ -132,10 +144,8 @@ bash restore-drill.sh               # restores the newest dump into a scratch da
 ## 9. A checklist before you let people in
 
 - [ ] `.env` is not in git and is readable by you only; the database password is long and random.
-- [ ] `AUTHENTICATION_AUTHORITY` is **https**; nothing from the reference setup is in use (its host operator, its test users, `Identity:Seed`: the host refuses to start with the seed enabled in Production).
-- [ ] `Identity:AutoProvision` is off (it is, unless you set it): people are invited.
-- [ ] Only ports 80 and 443 (tcp, and udp 443 for HTTP/3) are open at the firewall; the database and the host are not published (they are not, in `compose.yaml`).
-- [ ] The refresh token's lifetime and rotation are set at your provider as "Sign in in production" in AGENTS.md says.
+- [ ] The signing key and the moderator password are random and are used nowhere else. After the first sign-in, the moderator can change the password on the site's settings page.
+- [ ] Only ports 80 and 443 (tcp, and udp 443 for HTTP/3) are open at the firewall, plus `ADMIN_PORT` if the admin is on a port. Consider an `ADMIN_ADDRESS` that only you can reach. The database and the host are not published (they are not, in `compose.yaml`).
 - [ ] A backup ran, **the drill said PASS**, and a copy is somewhere else.
 - [ ] You know who gets the log line when a backup or the drill fails.
 
@@ -146,13 +156,12 @@ bash restore-drill.sh               # restores the newest dump into a scratch da
 | `migrate` exits 1, "has no migration yet" | step 1 was skipped: create the first migration and rebuild |
 | `migrate` exits 1, "created from the model" | the database was made by a Development host (`EnsureCreated`) and cannot be migrated: **if it holds nothing you need**, remove just the database volume (`docker compose down`, then `docker volume rm <project>_postgres-data`, the project being the name in `compose.yaml`) and start again; **if it holds data**, take a backup first and treat it as a restore into an empty database |
 | the host is not ready, `migrations_pending` | `migrate` did not run or failed: `docker compose run --rm migrate` |
-| `docker compose up` stops at once with "set AUTHENTICATION_AUTHORITY in .env" (or `AUTHENTICATION_AUDIENCE`, `POSTGRES_PASSWORD`) | that variable is empty or missing in `.env`: compose refuses it before any container starts |
-| the host exits at start, "Set Authentication:Authority (an absolute URL)" | `AUTHENTICATION_AUTHORITY` is set but is not an absolute URL (for example it has no `https://`) |
-| every call answers 401 after sign-in | the token has no `tenant_id`, the audience is wrong, or the person has no invitation (see step 5) |
+| `docker compose up` stops at once with "set CONDUIT_SIGNING_KEY in .env" (or another variable) | that variable is empty or missing in `.env`: compose refuses it before any container starts |
+| the host exits at start and names `Conduit:Tokens:SigningKey` or `Conduit:Bootstrap:Moderator:Password` | the key is shorter than 32 bytes, or the password is shorter than 12 characters, or one of them is the development value |
+| the build of the host image fails at `dotnet restore` with "Unable to find package Eolent..." | the Eolent `.nupkg` files are not in `deploy/nuget-feed/` (or `NUGET_FEED`) |
+| the site shows "Unable to connect to the server" | the host is not running or not ready: `docker compose ps`, `docker compose logs host` |
 | Caddy has no certificate | the domain does not point at this machine, or ports 80 and 443 are not reachable |
-| `docker compose up --build` fails while it builds the web image, "Set VITE_AUTHORITY, VITE_CLIENT_ID and VITE_SCOPE" | `WEB_CLIENT_ID` or `WEB_SCOPE` is still empty in `.env` (`.env.example` ships them empty): the web project cannot sign in without them, so the build refuses |
-| the web page loads but sign-in fails at once | `WEB_CLIENT_ID` or `WEB_SCOPE` is wrong, or the redirect URIs at the provider differ from `https://<domain>/callback` |
 
 ## What this does not cover
 
-Several host instances or a high-availability database; zero-downtime upgrades; a secrets manager (the `.env` file is the secret store here); deploying the identity provider (use its own guide); point-in-time recovery and off-host copies (described above, not scripted); Kubernetes; Windows containers. The design and the reasons are in `docs/plans/deployment-kit.md` of the Eolent repository.
+Several host instances or a high-availability database; zero-downtime upgrades; a secrets manager (the `.env` file is the secret store here); point-in-time recovery and off-host copies (described above, not scripted); Kubernetes; Windows containers. The design and the reasons are in `docs/plans/deployment-kit.md` of the Eolent repository.

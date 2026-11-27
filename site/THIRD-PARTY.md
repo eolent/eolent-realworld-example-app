@@ -18,4 +18,4 @@ openapi-typescript) are not shipped and are the same as in `web/`.
 | use-sync-external-store | 1.7.0 | MIT | dependency of the router's store |
 
 Not packages but loaded by `index.html` as the frontend specification does: the Ionicons 2.0.1 stylesheet (cdnjs, MIT) and the Source Sans Pro and Lora fonts (Google Fonts, SIL OFL 1.1).
-The stylesheet (`public/styles.css`) and the default avatar (`public/default-avatar.svg`) are copies of the pinned RealWorld commit's `assets/` (MIT).
+The stylesheet (`public/styles.css`) and the default avatar (`public/default-avatar.svg`) are unchanged copies of the pinned RealWorld commit's `assets/` (MIT); their notice is `public/NOTICE.txt` (shipped with the built site) and `NOTICE` at the root of the repository.

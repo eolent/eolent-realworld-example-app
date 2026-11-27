@@ -1,0 +1,53 @@
+# Two addresses: SITE_ADDRESS serves the public Conduit site and ADMIN_ADDRESS the admin web project. Each is a domain (Caddy then gets and renews a certificate) or a port such as `:80` (plain http, for a
+# test or a demonstration on one machine). Both send /api (the RealWorld surface and the native /api/v1) and /openapi to the host; nothing else of the host is reachable from outside (not /health).
+(api) {
+	@api path /api/* /openapi/*
+	handle @api {
+		reverse_proxy host:8080
+	}
+
+	@health path /health /health/*
+	handle @health {
+		respond "Not found" 404
+	}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# The site loads the Ionicons stylesheet (cdnjs) and the theme's fonts (Google Fonts) as the frontend specification does, and shows the images that people give as URLs (avatars).
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; script-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	}
+
+	import api
+
+	# A single page application: every other address is its index.html (an article's or a profile's address, a refresh).
+	handle {
+		root * /srv/site
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+{$ADMIN_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	}
+
+	import api
+
+	handle {
+		root * /srv/admin
+		try_files {path} /index.html
+		file_server
+	}
+}

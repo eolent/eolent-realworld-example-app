@@ -10,3 +10,8 @@ deploy/.env
 deploy/backups/
 tests/
 *.user
+site/dist/
+.dev/
+.cache/
+agent/
+deploy/.check/
