@@ -77,10 +77,10 @@ public static class RealWorldArticleEndpoints
         endpoints.MapDelete("/api/articles/{slug}", (Func<HttpContext, string, IServiceScopeFactory, Task<IResult>>)DeleteAsync)
             .RequireAuthenticatedCaller();
 
-        // Favorites are the next stage's (RW4); until then these answer 401 without a caller, 404 for an unknown article and the article unchanged otherwise.
-        endpoints.MapPost("/api/articles/{slug}/favorite", (Func<HttpContext, string, ArticleService, Task<IResult>>)GetAsync)
+        // Favorite and unfavorite: idempotent, run through ConflictRetry (a concurrent favorite of the same pair is a lost race; the next attempt finds the row).
+        endpoints.MapPost("/api/articles/{slug}/favorite", (Func<HttpContext, string, IServiceScopeFactory, Task<IResult>>)FavoriteAsync)
             .RequireAuthenticatedCaller();
-        endpoints.MapDelete("/api/articles/{slug}/favorite", (Func<HttpContext, string, ArticleService, Task<IResult>>)GetAsync)
+        endpoints.MapDelete("/api/articles/{slug}/favorite", (Func<HttpContext, string, IServiceScopeFactory, Task<IResult>>)UnfavoriteAsync)
             .RequireAuthenticatedCaller();
         endpoints.MapGet("/api/tags", (Func<HttpContext, ArticleService, Task<IResult>>)TagsAsync);
         return endpoints;
@@ -102,8 +102,7 @@ public static class RealWorldArticleEndpoints
         return new(a.Slug, a.Title, a.Description, view.TagList, Time(a.CreatedAt), Time(a.UpdatedAt), view.Favorited, view.FavoritesCount, RealWorldProfile.Of(view.Author));
     }
 
-    // Milliseconds in UTC: what the database keeps (microseconds) and what was just written show the same instant the same way.
-    private static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+    private static string Time(DateTimeOffset at) => RealWorldTime.Of(at);
 
     private static async Task<IResult> ListAsync(HttpContext context, ArticleService service)
     {
@@ -168,6 +167,29 @@ public static class RealWorldArticleEndpoints
             new ConflictRetryOptions(),
             context.RequestAborted).ConfigureAwait(false);
         return Results.NoContent();
+    }
+
+    private static Task<IResult> FavoriteAsync(HttpContext context, string slug, IServiceScopeFactory scopes)
+        => ChangeFavoriteAsync(context, slug, scopes, favorite: true);
+
+    private static Task<IResult> UnfavoriteAsync(HttpContext context, string slug, IServiceScopeFactory scopes)
+        => ChangeFavoriteAsync(context, slug, scopes, favorite: false);
+
+    private static async Task<IResult> ChangeFavoriteAsync(HttpContext context, string slug, IServiceScopeFactory scopes, bool favorite)
+    {
+        var view = await ConflictRetry.RunAsync(
+            scopes,
+            async (provider, token) =>
+            {
+                var service = provider.GetRequiredService<ArticleService>();
+                var entity = await service.GetBySlugAsync(slug, token).ConfigureAwait(false);
+                return favorite
+                    ? await service.FavoriteAsync(entity, token).ConfigureAwait(false)
+                    : await service.UnfavoriteAsync(entity, token).ConfigureAwait(false);
+            },
+            new ConflictRetryOptions(),
+            context.RequestAborted).ConfigureAwait(false);
+        return Show(view);
     }
 
     private static async Task<IResult> TagsAsync(HttpContext context, ArticleService service)

@@ -38,7 +38,14 @@ public sealed class ConduitModule : EolentModule
         services.TryAddScoped<IArticleStore, EfArticleStore>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IModuleModel, ArticleTagModel>());
         services.TryAddScoped<IArticleTagStore, EfArticleTagStore>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IModuleModel, FavoriteModel>());
+        services.TryAddScoped<IFavoriteStore, EfFavoriteStore>();
         services.TryAddScoped<ArticleService>();
         services.TryAddScoped<IArticleLookup>(static provider => provider.GetRequiredService<ArticleService>());
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IModuleModel, CommentModel>());
+        services.TryAddScoped<ICommentStore, EfCommentStore>();
+        services.TryAddScoped<CommentService>();
+        services.TryAddScoped<ICommentLookup>(static provider => provider.GetRequiredService<CommentService>());
     }
 }

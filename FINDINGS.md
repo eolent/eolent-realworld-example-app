@@ -138,3 +138,36 @@ Places where Eolent's generated code, command line or MCP server, templates or d
 
 ### 7. Still no Eolent documents in `search_docs` (RW1 finding 1)
 - The same answer as in RW1. Everything about `RetriesOnConflict`, `ConflictRetry`, `IPermissionChecker.HasAsync` and `EolentUnavailableException` came from the XML docs of the packages in the repository-local package folder.
+
+## RW4
+
+### 1. No way to give an entity an integer, database-drawn number beside its UUID (~10 min)
+- **Looked for:** RealWorld comment ids are integers (`jsonpath "$.comment.id" isInteger`), while every generated entity has a UUIDv7 `Id` from `IIdGenerator`. I wanted a field option such as `--field number:long:sequence` (or `:identity`), or a documented recipe for "a public number next to the id".
+- **Where:** the `add_entity` schema (types only, no generation option), `eolent entity add --help`, the module guide and `AGENTS.md` (nothing on sequences or numbering). `search_docs` still has no Eolent documents (RW1 finding 1).
+- **Instead:** a `Number` property with `modelBuilder.HasSequence<long>(...)` and `HasDefaultValueSql("nextval('...')")` in the module's model, plus a unique index. The SQL is PostgreSQL's, written in a module layer that is otherwise provider-neutral. Infrastructure does not reference Npgsql, so `UseIdentityByDefaultColumn` was not available there.
+- **Would have helped:** a generator field option for a database-drawn number, or a kernel helper (for example `IModuleModel` support for "a per-tenant number"; invoices need the same).
+
+### 2. `entity add` makes an update operation and permission that cannot be left out (~6 min)
+- **What happened:** the generator appended `Conduit.Comments.Update` to `module.json` after the module's own `Conduit.Comments.*` permissions (declared since RW1), and mapped a PATCH with If-Match. The brief has no comment update.
+- **Also:** the same blemishes as in RW1 and RW3: an unused `ReadValue<T>`, a stray `\n,` in the patch's initializer, FluentValidation validators whose codes the surface cannot map (RW3 finding 4). The generated `CommentStoreTests` and `CommentServiceTests` were tied to the generated shapes.
+- **Instead:** removed the PATCH, the permission and the validators. Emptied the comment operations in `module.json` before `EOLENT_UPDATE_MANIFESTS=1` (RW1 finding 5 again: a manifest that names a removed permission does not load). Rewrote the service tests.
+- **Would have helped:** `--operations list,get,create,delete` (RW1-4 and RW3-2 asked for the same), and a generator that reuses permissions the manifest already declares.
+
+### 3. The MCP `add_entity` still cannot pass a length (~1 min)
+- RW3 finding 1 again: I used `eolent entity add ... --field body:string:required:4000` instead of the tool.
+
+### 4. A unique violation of a join row is still not a lost race for `ConflictRetry` (~3 min)
+- RW3 finding 6 again, for favorites: two concurrent favorites of one pair hit `ux_conduit_favorites_pair`.
+- **Instead:** the use case turns that `UniqueViolationException` into `ConcurrencyConflictException`, so the retry repeats it.
+- An "idempotent insert" helper in the unit of work (insert, or succeed when the unique key already exists) would remove this from every join table: this application now has three.
+
+### 5. Whether rows removed by a database cascade are audited is not said (~4 min)
+- **Looked for:** whether deleting an article through EF Core, with `ON DELETE CASCADE` to its comments and favorites, writes audit entries for the dependent rows. The manifest marks both entities `auditing: true`.
+- **Where:** the XML docs of `Eolent.Audit.*` and `Eolent.Kernel.Data` (the audit is described as recorded from the unit of work's changes; nothing on cascades). No Eolent documents through `search_docs`.
+- **Instead:** I rely on the database cascade (the tests check the rows are gone) and noted in NOTES that the dependents probably get no entry of their own. I did not load and delete the dependents one by one, which would be N rows per article delete.
+- **Would have helped:** a sentence in the data or audit docs: "rows removed by a database cascade are not audited; load them if you need entries", or an option for it.
+
+### 6. A 404 that names the missing resource is the module's own work (~4 min)
+- **What happened:** the surface needs `article: not found` and `comment: not found` on the same route. `EolentException.NotFound()` carries only `Eolent.NotFound`. `EolentException.Of(code, 404, ...)` would allow a module code such as `Conduit.Comments.NotFound`, but each such code then needs an `errors` entry in the manifest and its texts in `i18n`, for every entity.
+- **Instead:** the surface's endpoints name the resource in `HttpContext.Items` before each lookup, and the error branch reads it.
+- Minor and arguably not Eolent's job. A `NotFound(entity)` that puts the entity name into the problem details (an extension member) would have kept the knowledge in the use case for both surfaces.

@@ -1,8 +1,12 @@
 articles
 auth
+comments
 errors_articles
 errors_auth
+errors_authorization
+errors_comments
 errors_profiles
+favorites
 feed
 pagination
 profiles

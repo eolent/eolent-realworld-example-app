@@ -134,6 +134,11 @@ public sealed class EfArticleStore : IArticleStore
             items = items.Where(a => _context.Set<Follow>().Any(f => f.FollowerId == follower && f.FolloweeId == a.AuthorId));
         }
 
+        if (query.FavoritedBy is { } account)
+        {
+            items = items.Where(a => _context.Set<Favorite>().Any(f => f.AccountId == account && f.ArticleId == a.Id));
+        }
+
         var total = await items.CountAsync(cancellationToken).ConfigureAwait(false);
         var rows = total <= query.Offset
             ? []
