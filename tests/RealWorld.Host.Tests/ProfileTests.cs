@@ -21,6 +21,7 @@ public sealed class ProfileTests(HostFixture fixture) : IClassFixture<HostFixtur
         "GET /api/articles",
         "GET /api/articles/{slug}",
         "GET /api/tags",
+        "GET /api/articles/{slug}/comments",
     };
 
     private TestHost Host => fixture.Host;

@@ -3,7 +3,7 @@
   "name": "conduit",
   "version": "0.1.0-alpha.0",
   "displayName": "Conduit",
-  "description": "Conduit, the RealWorld blogging platform: accounts, follows, articles and tags, and in later stages comments and favorites. Its native API is under /api/v1; the RealWorld API under /api calls the same use cases.",
+  "description": "Conduit, the RealWorld blogging platform: accounts, follows, articles, tags, comments and favorites. Its native API is under /api/v1; the RealWorld API under /api calls the same use cases.",
   "permissions": [
     {
       "name": "Conduit.Articles",
@@ -111,6 +111,18 @@
       "tenancy": "tenantScoped",
       "auditing": true,
       "description": "One tag of an article with its position (a join table, one row per pair). Written by the article use cases; no native endpoint."
+    },
+    {
+      "name": "Comment",
+      "tenancy": "tenantScoped",
+      "auditing": true,
+      "description": "A comment on an article: its author (an account), the body and a number (the id of the RealWorld API, from a sequence). Written and deleted, never changed; goes with its article."
+    },
+    {
+      "name": "Favorite",
+      "tenancy": "tenantScoped",
+      "auditing": true,
+      "description": "One account's favorite of one article (a join table, one row per pair). Written by the article use cases of the RealWorld surface; no native endpoint. Counts are queries."
     }
   ],
   "errors": [
@@ -211,6 +223,42 @@
       "permission": "Conduit.Articles.Update",
       "tenancy": "tenantScoped",
       "entity": "Article"
+    },
+    {
+      "operationId": "conduitCommentsList",
+      "method": "GET",
+      "path": "/api/v1/comments",
+      "description": "The Comments of the current tenant.",
+      "permission": "Conduit.Comments.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Comment"
+    },
+    {
+      "operationId": "conduitCommentsCreate",
+      "method": "POST",
+      "path": "/api/v1/comments",
+      "description": "Write a Comment on an Article; its author is the caller.",
+      "permission": "Conduit.Comments.Create",
+      "tenancy": "tenantScoped",
+      "entity": "Comment"
+    },
+    {
+      "operationId": "conduitCommentsDelete",
+      "method": "DELETE",
+      "path": "/api/v1/comments/{commentId}",
+      "description": "Delete an own Comment, or another's with Conduit.Comments.Moderate.",
+      "permission": "Conduit.Comments.Delete",
+      "tenancy": "tenantScoped",
+      "entity": "Comment"
+    },
+    {
+      "operationId": "conduitCommentsGet",
+      "method": "GET",
+      "path": "/api/v1/comments/{commentId}",
+      "description": "One Comment of the current tenant.",
+      "permission": "Conduit.Comments.Read",
+      "tenancy": "tenantScoped",
+      "entity": "Comment"
     },
     {
       "operationId": "conduitMeAccessGet",

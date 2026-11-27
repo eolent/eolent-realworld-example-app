@@ -18,6 +18,8 @@ namespace RealWorld.Conduit.Api;
 /// </summary>
 public static class RealWorldErrors
 {
+    private const string ResourceKey = "RealWorld.Conduit.Resource";
+
     /// <summary>
     /// Adds the branch for the surface. Call it after <c>UseEolentProblemDetails</c> and <c>UseRouting</c> and <b>before</b> <c>UseEolentAuthenticationCheck</c>: it must see the 401 that the authentication
     /// check throws and the empty 401, 403, 404 and 405 of the framework, and answer them before the problem-details middleware would.
@@ -28,6 +30,24 @@ public static class RealWorldErrors
         return app.UseWhen(IsSurface, static branch => branch.UseMiddleware<RealWorldErrorMiddleware>());
     }
 
+    /// <summary>
+    /// Names the resource that a 403, 404 or 409 of this request is about, where the path alone cannot tell: <c>/api/articles/{slug}/comments/{id}</c> is about the article until the slug is found and about the
+    /// comment afterwards. Without it the resource comes from the path (<see cref="ResourceOf(PathString)"/>).
+    /// </summary>
+    public static void SetResource(HttpContext context, string resource)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrEmpty(resource);
+        context.Items[ResourceKey] = resource;
+    }
+
+    /// <summary>The resource of a request: the one <see cref="SetResource"/> named, or the one its path names (<see cref="ResourceOf(PathString)"/>).</summary>
+    public static string ResourceOf(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.Items.TryGetValue(ResourceKey, out var named) && named is string resource ? resource : ResourceOf(context.Request.Path);
+    }
+
     /// <summary>Whether the request is one of the surface: under <c>/api</c>, not under <c>/api/v1</c>.</summary>
     public static bool IsSurface(HttpContext context)
     {
@@ -36,7 +56,10 @@ public static class RealWorldErrors
     }
 
     /// <summary>The status and the <c>errors</c> object of an exception of the application.</summary>
-    public static (int Status, Dictionary<string, string[]> Errors) Map(EolentException exception, PathString path)
+    public static (int Status, Dictionary<string, string[]> Errors) Map(EolentException exception, PathString path) => Map(exception, ResourceOf(path));
+
+    /// <summary>The status and the <c>errors</c> object of an exception of the application about <paramref name="resource"/>.</summary>
+    public static (int Status, Dictionary<string, string[]> Errors) Map(EolentException exception, string resource)
     {
         ArgumentNullException.ThrowIfNull(exception);
         if (exception is EolentValidationException validation)
@@ -56,18 +79,21 @@ public static class RealWorldErrors
         {
             AccountService.UsernameTaken => (StatusCodes.Status409Conflict, One("username", "has already been taken")),
             AccountService.EmailTaken => (StatusCodes.Status409Conflict, One("email", "has already been taken")),
-            _ => ForStatus(exception.Status, path),
+            _ => ForStatus(exception.Status, resource),
         };
     }
 
     /// <summary>The <c>errors</c> object of a status that carries no more than the status.</summary>
-    public static (int Status, Dictionary<string, string[]> Errors) ForStatus(int status, PathString path) => status switch
+    public static (int Status, Dictionary<string, string[]> Errors) ForStatus(int status, PathString path) => ForStatus(status, ResourceOf(path));
+
+    /// <summary>The <c>errors</c> object of a status about <paramref name="resource"/>.</summary>
+    public static (int Status, Dictionary<string, string[]> Errors) ForStatus(int status, string resource) => status switch
     {
         StatusCodes.Status401Unauthorized => (status, One("token", "is missing")),
-        StatusCodes.Status403Forbidden => (status, One(ResourceOf(path), "forbidden")),
-        StatusCodes.Status404NotFound => (status, One(ResourceOf(path), "not found")),
+        StatusCodes.Status403Forbidden => (status, One(resource, "forbidden")),
+        StatusCodes.Status404NotFound => (status, One(resource, "not found")),
         StatusCodes.Status405MethodNotAllowed => (status, One("method", "is not allowed")),
-        StatusCodes.Status409Conflict or StatusCodes.Status412PreconditionFailed => (StatusCodes.Status409Conflict, One(ResourceOf(path), "was changed by another request")),
+        StatusCodes.Status409Conflict or StatusCodes.Status412PreconditionFailed => (StatusCodes.Status409Conflict, One(resource, "was changed by another request")),
         StatusCodes.Status503ServiceUnavailable => (status, One("server", "is busy, try again")),
         >= 500 => (status, One("server", "could not handle the request")),
         _ => (status, One("request", "is invalid")),
@@ -127,7 +153,7 @@ internal sealed partial class RealWorldErrorMiddleware
         }
         catch (EolentException exception) when (!context.Response.HasStarted)
         {
-            var (status, errors) = RealWorldErrors.Map(exception, context.Request.Path);
+            var (status, errors) = RealWorldErrors.Map(exception, RealWorldErrors.ResourceOf(context));
             if (status >= 500)
             {
                 LogFailure(_logger, exception.Code, exception);
@@ -146,7 +172,7 @@ internal sealed partial class RealWorldErrorMiddleware
 #pragma warning restore CA1031
         {
             LogFailure(_logger, "Internal", exception);
-            var (status, errors) = RealWorldErrors.ForStatus(StatusCodes.Status500InternalServerError, context.Request.Path);
+            var (status, errors) = RealWorldErrors.ForStatus(StatusCodes.Status500InternalServerError, RealWorldErrors.ResourceOf(context));
             await WriteAsync(context, status, errors, false).ConfigureAwait(false);
             return;
         }
@@ -155,7 +181,7 @@ internal sealed partial class RealWorldErrorMiddleware
         var response = context.Response;
         if (!response.HasStarted && response.StatusCode >= 400 && response.ContentLength is null && string.IsNullOrEmpty(response.ContentType))
         {
-            var (status, errors) = RealWorldErrors.ForStatus(response.StatusCode, context.Request.Path);
+            var (status, errors) = RealWorldErrors.ForStatus(response.StatusCode, RealWorldErrors.ResourceOf(context));
             await WriteAsync(context, status, errors, false).ConfigureAwait(false);
         }
     }

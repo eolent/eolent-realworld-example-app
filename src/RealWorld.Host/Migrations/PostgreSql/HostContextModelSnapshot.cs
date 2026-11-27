@@ -22,6 +22,8 @@ namespace RealWorld.Host.Migrations.PostgreSql
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("conduit_comment_numbers");
+
             modelBuilder.Entity("Eolent.Audit.Domain.AuditEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -536,6 +538,103 @@ namespace RealWorld.Host.Migrations.PostgreSql
                     b.ToTable("conduit_article_tags", (string)null);
                 });
 
+            modelBuilder.Entity("RealWorld.Conduit.Domain.Comment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValueSql("nextval('conduit_comment_numbers')");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArticleId");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ux_conduit_comments_number");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "CreatedAt");
+
+                    b.HasIndex("TenantId", "ArticleId", "CreatedAt");
+
+                    b.ToTable("conduit_comments", (string)null);
+                });
+
+            modelBuilder.Entity("RealWorld.Conduit.Domain.Favorite", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("ArticleId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "AccountId");
+
+                    b.HasIndex("TenantId", "ArticleId", "AccountId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_conduit_favorites_pair");
+
+                    b.ToTable("conduit_favorites", (string)null);
+                });
+
             modelBuilder.Entity("RealWorld.Conduit.Domain.Follow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -591,6 +690,36 @@ namespace RealWorld.Host.Migrations.PostgreSql
 
             modelBuilder.Entity("RealWorld.Conduit.Domain.ArticleTag", b =>
                 {
+                    b.HasOne("RealWorld.Conduit.Domain.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RealWorld.Conduit.Domain.Comment", b =>
+                {
+                    b.HasOne("RealWorld.Conduit.Domain.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RealWorld.Conduit.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RealWorld.Conduit.Domain.Favorite", b =>
+                {
+                    b.HasOne("RealWorld.Conduit.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("RealWorld.Conduit.Domain.Article", null)
                         .WithMany()
                         .HasForeignKey("ArticleId")

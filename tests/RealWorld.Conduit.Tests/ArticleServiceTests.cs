@@ -21,7 +21,25 @@ public sealed class ArticleServiceTests
 {
     private static readonly Guid Tenant = Guid.Parse("0193a1b2-0000-7000-8000-00000000c0de");
 
-    private sealed class MemoryArticles(MemoryTags tags, ProfileServiceTests.MemoryFollows follows) : IArticleStore
+    internal sealed class MemoryFavorites : IFavoriteStore
+    {
+        public List<Favorite> Rows { get; } = [];
+
+        public Task<Favorite?> FindAsync(Guid articleId, Guid accountId, CancellationToken cancellationToken)
+            => Task.FromResult(Rows.SingleOrDefault(r => r.ArticleId == articleId && r.AccountId == accountId));
+
+        public Task<IReadOnlyDictionary<Guid, int>> CountsAsync(IReadOnlyCollection<Guid> articleIds, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyDictionary<Guid, int>>(Rows.Where(r => articleIds.Contains(r.ArticleId)).GroupBy(static r => r.ArticleId).ToDictionary(static g => g.Key, static g => g.Count()));
+
+        public Task<IReadOnlySet<Guid>> FavoritedAmongAsync(Guid accountId, IReadOnlyCollection<Guid> articleIds, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlySet<Guid>>(Rows.Where(r => r.AccountId == accountId && articleIds.Contains(r.ArticleId)).Select(static r => r.ArticleId).ToHashSet());
+
+        public void Add(Favorite favorite) => Rows.Add(favorite);
+
+        public void Remove(Favorite favorite) => Rows.Remove(favorite);
+    }
+
+    internal sealed class MemoryArticles(MemoryTags tags, ProfileServiceTests.MemoryFollows follows, MemoryFavorites favorites) : IArticleStore
     {
         public List<Article> Rows { get; } = [];
 
@@ -42,7 +60,8 @@ public sealed class ArticleServiceTests
         {
             var items = Rows.Where(a => (query.Tag is null || tags.Rows.Any(t => t.ArticleId == a.Id && t.Tag == query.Tag))
                 && (query.AuthorId is null || a.AuthorId == query.AuthorId)
-                && (query.FollowedBy is null || follows.Rows.Any(f => f.FollowerId == query.FollowedBy && f.FolloweeId == a.AuthorId))).ToList();
+                && (query.FollowedBy is null || follows.Rows.Any(f => f.FollowerId == query.FollowedBy && f.FolloweeId == a.AuthorId))
+                && (query.FavoritedBy is null || favorites.Rows.Any(f => f.AccountId == query.FavoritedBy && f.ArticleId == a.Id))).ToList();
             return Task.FromResult(new ArticleSlice([.. items.OrderByDescending(static a => a.CreatedAt).ThenByDescending(static a => a.Id).Skip(query.Offset).Take(query.Limit)], items.Count));
         }
 
@@ -54,10 +73,11 @@ public sealed class ArticleServiceTests
         {
             Rows.Remove(entity);
             tags.Rows.RemoveAll(t => t.ArticleId == entity.Id);
+            favorites.Rows.RemoveAll(f => f.ArticleId == entity.Id);
         }
     }
 
-    private sealed class MemoryTags : IArticleTagStore
+    internal sealed class MemoryTags : IArticleTagStore
     {
         public List<ArticleTag> Rows { get; } = [];
 
@@ -76,7 +96,7 @@ public sealed class ArticleServiceTests
         public void Remove(ArticleTag tag) => Rows.Remove(tag);
     }
 
-    private sealed class Unit : IUnitOfWork
+    internal sealed class Unit : IUnitOfWork
     {
         public int Commits { get; private set; }
 
@@ -89,19 +109,20 @@ public sealed class ArticleServiceTests
         public Task<T> ExecuteSerializableAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken) => work(cancellationToken);
     }
 
-    private sealed class Ids : IIdGenerator
+    internal sealed class Ids : IIdGenerator
     {
         public Guid NewId() => Guid.CreateVersion7();
     }
 
-    private sealed record Setup(ArticleService Service, MemoryArticles Articles, MemoryTags Tags, ProfileServiceTests.MemoryFollows Follows, Unit Unit, Account Jake, Account Ann, Account Moderator);
+    private sealed record Setup(ArticleService Service, MemoryArticles Articles, MemoryTags Tags, ProfileServiceTests.MemoryFollows Follows, MemoryFavorites Favorites, Unit Unit, Account Jake, Account Ann, Account Moderator);
 
     private static Setup Create()
     {
         var accounts = new AccountServiceTests.MemoryStore();
         var follows = new ProfileServiceTests.MemoryFollows();
         var tags = new MemoryTags();
-        var articles = new MemoryArticles(tags, follows);
+        var favorites = new MemoryFavorites();
+        var articles = new MemoryArticles(tags, follows, favorites);
         var unit = new Unit();
         var jake = Account("jake");
         var ann = Account("ann");
@@ -111,8 +132,8 @@ public sealed class ArticleServiceTests
         accounts.Add(ann);
         accounts.Add(moderator);
         var permissions = new AccountServiceTests.GrantChecker(new ConduitGrantStore(accounts));
-        var service = new ArticleService(articles, tags, accounts, follows, unit, new Ids(), TimeProvider.System, new AmbientCaller(), permissions);
-        return new(service, articles, tags, follows, unit, jake, ann, moderator);
+        var service = new ArticleService(articles, tags, accounts, follows, favorites, unit, new Ids(), TimeProvider.System, new AmbientCaller(), permissions);
+        return new(service, articles, tags, follows, favorites, unit, jake, ann, moderator);
     }
 
     private static Account Account(string name)
@@ -381,5 +402,91 @@ public sealed class ArticleServiceTests
         Assert.Equal(new ArticleInfo(view.Article.Id, "Lookup"), await s.Service.GetAsync(view.Article.Id, CancellationToken.None));
         Assert.Single(await s.Service.GetManyAsync([view.Article.Id, Guid.NewGuid()], CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => s.Service.GetManyAsync([.. Enumerable.Range(0, IArticleLookup.MaxItems + 1).Select(static _ => Guid.NewGuid())], CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Favorite_is_one_row_per_pair_and_the_count_and_favorited_are_queries_per_caller()
+    {
+        var s = Create();
+        var view = await WriteAsync(s, s.Jake);
+        using (As(s.Ann))
+        {
+            var first = await s.Service.FavoriteAsync(view.Article, CancellationToken.None);
+            var again = await s.Service.FavoriteAsync(view.Article, CancellationToken.None);
+            Assert.True(first.Favorited);
+            Assert.Equal(1, again.FavoritesCount);
+        }
+
+        Assert.Single(s.Favorites.Rows);
+        using (As(s.Jake))
+        {
+            var jakes = await s.Service.FavoriteAsync(view.Article, CancellationToken.None);
+            Assert.Equal(2, jakes.FavoritesCount);
+        }
+
+        using (As(s.Moderator))
+        {
+            var seen = await s.Service.ViewAsync(view.Article, CancellationToken.None);
+            Assert.False(seen.Favorited);
+            Assert.Equal(2, seen.FavoritesCount);
+        }
+
+        var anonymous = await s.Service.ViewAsync(view.Article, CancellationToken.None);
+        Assert.False(anonymous.Favorited);
+        Assert.Equal(2, anonymous.FavoritesCount);
+    }
+
+    [Fact]
+    public async Task Unfavorite_removes_only_the_callers_row_and_repeating_it_changes_nothing()
+    {
+        var s = Create();
+        var view = await WriteAsync(s, s.Jake);
+        using (As(s.Ann))
+        {
+            await s.Service.FavoriteAsync(view.Article, CancellationToken.None);
+        }
+
+        using (As(s.Jake))
+        {
+            await s.Service.FavoriteAsync(view.Article, CancellationToken.None);
+            var gone = await s.Service.UnfavoriteAsync(view.Article, CancellationToken.None);
+            var again = await s.Service.UnfavoriteAsync(view.Article, CancellationToken.None);
+            Assert.False(gone.Favorited);
+            Assert.Equal(1, again.FavoritesCount);
+        }
+
+        Assert.Equal(s.Ann.Id, Assert.Single(s.Favorites.Rows).AccountId);
+    }
+
+    [Fact]
+    public async Task Favorite_and_unfavorite_need_a_caller()
+    {
+        var s = Create();
+        var view = await WriteAsync(s, s.Jake);
+        Assert.Equal(401, (await Assert.ThrowsAsync<EolentException>(() => s.Service.FavoriteAsync(view.Article, CancellationToken.None))).Status);
+        Assert.Equal(401, (await Assert.ThrowsAsync<EolentException>(() => s.Service.UnfavoriteAsync(view.Article, CancellationToken.None))).Status);
+        Assert.Empty(s.Favorites.Rows);
+    }
+
+    [Fact]
+    public async Task List_the_favorited_filter_matches_the_articles_that_account_favorited()
+    {
+        var s = Create();
+        var one = await WriteAsync(s, s.Jake, "One");
+        await WriteAsync(s, s.Jake, "Two");
+        var three = await WriteAsync(s, s.Ann, "Three");
+        using (As(s.Ann))
+        {
+            await s.Service.FavoriteAsync(one.Article, CancellationToken.None);
+            await s.Service.FavoriteAsync(three.Article, CancellationToken.None);
+        }
+
+        var favorited = await s.Service.ListAsync(new ArticleFilter(Favorited: "ann"), CancellationToken.None);
+        Assert.Equal(2, favorited.Total);
+        Assert.Equal(["Three", "One"], favorited.Items.Select(static v => v.Article.Title));
+        Assert.All(favorited.Items, static v => Assert.Equal(1, v.FavoritesCount));
+        Assert.Equal(0, (await s.Service.ListAsync(new ArticleFilter(Favorited: "jake"), CancellationToken.None)).Total);
+        Assert.Equal(0, (await s.Service.ListAsync(new ArticleFilter(Favorited: "nobody"), CancellationToken.None)).Total);
+        Assert.Equal(1, (await s.Service.ListAsync(new ArticleFilter(Favorited: "ann", Author: "jake"), CancellationToken.None)).Total);
     }
 }

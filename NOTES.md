@@ -156,3 +156,68 @@ Those tests cover the rules of decisions 4 to 7 that the Hurl files do not reach
 - Favorites (RW4): the table, `favorited`/`favoritesCount` as queries, the `favorited` filter, the two endpoints.
 - Comments (later stage), the web project.
 - As before: the audited read of e-mail by moderators.
+
+## RW4: comments and favorites (2026-11-27)
+
+**State.** `oracle` with no names: all 13 Hurl files of the pinned commit pass (157 requests), including the four of this stage (`comments`, `errors_comments`, `errors_authorization`, `favorites`: 41 requests). `dotnet build` (warnings as errors), `dotnet test` (architecture 6, module 74, host 50) and `--manifests=check` pass. The host tests need the PostgreSQL of `dev/up.sh` (or `REALWORLD_TEST_POSTGRES`), as before. Note that `oracle` stops the application and its PostgreSQL with `dev/down.sh` when it started them, so run `dev/up.sh` again before `dotnet test`.
+
+### How it is built
+
+- **`Comment`** was made with `eolent entity add Comment --module Conduit --plural Comments --field body:string:required:4000` (the command line, not the MCP tool, because of RW3 finding 1). Then by hand: `ArticleId` and `AuthorId` (foreign keys inside the module, cascading), `Number`, the use cases, the native `DELETE`. Migration `CommentsAndFavorites` (`add_migration`).
+- **Comment ids on the surface are integers** (the Hurl files assert `isInteger`). A comment keeps its UUIDv7 `Id` (native API, ETag, audit) and gets a `Number` (`bigint`) that the database draws from the sequence `conduit_comment_numbers` at insert (`HasSequence` + `HasDefaultValueSql("nextval(...)")`, read back by EF Core). Unique index `ux_conduit_comments_number`. The surface shows `Number` as `id` and finds a comment by (article, number). A comment of another article is 404 there. The native response carries both `id` and `number`. The SQL default is PostgreSQL's; the application has no other provider.
+- **Native API of Comment**: list and get (`Conduit.Comments.Read`), create (`.Create`, idempotent, body `{articleId, body}`, the author is the caller; an unknown article is 422 on `articleId`), DELETE (`.Delete`, If-Match, moderation). **The generated PATCH and the permission `Conduit.Comments.Update` that the generator appended were removed**: the brief's table has no comment update, and a comment is never changed. The generated FluentValidation validators were replaced by `CommentRules` (as for Article in RW3), so a blank body is a `*.Required` item ("can't be blank").
+- **Ownership** (decision 6), in `CommentService`, the same rule as articles:
+  - create needs `Conduit.Comments.Create`;
+  - delete needs `Conduit.Comments.Delete` and the author, or `Conduit.Comments.Moderate` **and** an operation that allows moderation. Only the native `DELETE` allows it, so a moderator's `DELETE /api/articles/{slug}/comments/{id}` of another's comment is 403, and the native delete with `If-Match` is 204.
+- **Surface of comments** (`RealWorldCommentEndpoints`):
+  - `GET .../comments` is public on purpose (declares nothing). With a token, each author's `following` is the caller's.
+  - `POST` and `DELETE` declare `RequireAuthenticatedCaller()`.
+  - The list is newest first (the specification gives no order; decision 8 says newest first). It costs two queries for authors and follows, whatever its length.
+  - The delete runs through `ConflictRetry`: a concurrent delete of the same comment is a lost race on the versioned row, and the retry then answers 404 `comment: not found`.
+- **Which resource a 404 names.** `/api/articles/{slug}/comments/{id}` must answer `article: not found` for an unknown slug and `comment: not found` for an unknown comment, and the path cannot tell the two apart. So `RealWorldErrors.SetResource(context, name)` lets an endpoint name the resource it is working on (in `HttpContext.Items`). The error branch uses that name, or else the one the path gives (RW1). The comment endpoints name `article` while they look up the slug and `comment` afterwards.
+- **`Favorite`** (Domain): a join entity written by hand, like `Follow`. No native endpoint and no permission.
+  - One row per (tenant, article, account): unique index `ux_conduit_favorites_pair`, an index by account (the `favorited` filter), foreign keys to the article and the account (cascade).
+  - `IVersioned` for the reason of RW2 finding 1.
+- **Favorite use cases** are in `ArticleService` (`FavoriteAsync`, `UnfavoriteAsync`).
+  - They need a caller (401) and no permission. As with follows, the brief's table has none, and a favorite changes only the caller's own relation.
+  - Both are idempotent and run through `ConflictRetry` on the surface.
+  - A concurrent second insert of the same pair hits the unique index. The use case turns that `UniqueViolationException` into `ConcurrencyConflictException` (as for tags in RW3). The retry then finds the row and answers 200 with one row.
+  - A lost concurrent unfavorite is the kernel's conflict on the versioned row, retried the same way.
+- **Counts are queries:** `ViewManyAsync` asks for the favorite counts of the page (one grouped query) and the caller's favorites among them (one query). Nothing is stored on the article. `?favorited=<username>` is a subquery of `conduit_favorites`, and an unknown username matches nothing.
+- **Deleting an article** takes its tags, comments and favorites through `ON DELETE CASCADE` in the database (EF Core does not load them). The audit therefore records the article's deletion, not one entry per cascaded comment or favorite. See FINDINGS RW4-5.
+
+### Deviations
+
+- **No native update of Comment** (the generator made one); see above. The brief's permission table has no `Conduit.Comments.Update`, so the operation and the permission are gone.
+- **A moderator deletes another's comment only natively**, the same narrower reading of decision 6 as for articles in RW3.
+
+### Tests of this stage
+
+- `CommentServiceTests` (module, in memory, replacing the generated ones):
+  - the author is the caller and the comment gets a number;
+  - a blank body is `Required` and stores nothing;
+  - 401 without a caller, and an unknown article is 422 on `articleId`;
+  - a member gets 403 on another's comment, with and without moderation;
+  - a moderator gets 403 on the surface and deletes natively;
+  - the author deletes, and then the number is 404;
+  - the list is newest first, with `following` per caller and no address in an author.
+- `ArticleServiceTests` (module), new cases:
+  - a favorite is one row per pair, and the count and `favorited` are per caller (anonymous too);
+  - unfavorite removes only the caller's row and can be repeated;
+  - 401 without a caller;
+  - the `favorited` filter, also combined with `author`, and an unknown username.
+- `CommentAndFavoriteTests` (host, real database):
+  - **a member cannot delete another member's comment**: the surface answers 403 `{"errors":{"comment":["forbidden"]}}` and the native DELETE with If-Match answers 403 problem+json; the row stays;
+  - **a moderator's native DELETE of another's comment succeeds**: 428 without If-Match, 204 with it. The surface DELETE is 403 for the moderator;
+  - **no e-mail address** in a created comment, the list (anonymous, a follower, the author), the native get and the native list. The author has exactly the four profile properties, and `following` is per caller;
+  - **deleting an article takes its comments and favorites**: the rows are counted in the database before and after, and the comments of the deleted article are 404 `article: not found`;
+  - **concurrent favorites of one article by one account**: 8 parallel POSTs, 3 rounds. All are 200 with `favorited: true` and `favoritesCount: 1`, and one row is left. Then 8 parallel DELETEs, all 200, and no row is left;
+  - counts and `favorited` per caller in a read and in the `favorited` list, and 404 `article: not found` for favoriting an unknown slug;
+  - the native comment operations: 401 anonymous, a create that is the caller's and whose `number` is the surface's `id`, and no PATCH (405).
+- `ProfileTests`' security guard now lists `GET /api/articles/{slug}/comments` as public on purpose. It checks that `POST .../comments`, `DELETE .../comments/{id}` and both favorite endpoints refuse an anonymous caller.
+
+### Left
+
+- As before: the audited read of e-mail by moderators (RW1).
+- The web project (later stages).
+- Per-row audit entries for comments and favorites removed by an article's cascade (see FINDINGS RW4-5).

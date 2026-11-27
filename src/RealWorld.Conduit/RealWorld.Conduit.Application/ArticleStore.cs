@@ -28,6 +28,9 @@ public sealed record ArticleQuery
     /// <summary>Only articles of the accounts this account follows (the feed).</summary>
     public Guid? FollowedBy { get; init; }
 
+    /// <summary>Only articles this account favorited.</summary>
+    public Guid? FavoritedBy { get; init; }
+
     /// <summary>How many to skip.</summary>
     public int Offset { get; init; }
 
@@ -67,7 +70,7 @@ public interface IArticleStore
     /// <summary>Starts tracking a new row; the unit of work saves it.</summary>
     void Add(Article entity);
 
-    /// <summary>Marks a tracked row for removal; the unit of work deletes it (its tags go with it).</summary>
+    /// <summary>Marks a tracked row for removal; the unit of work deletes it (its tags, comments and favorites go with it: the foreign keys cascade).</summary>
     void Remove(Article entity);
 }
 

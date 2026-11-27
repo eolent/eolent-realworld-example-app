@@ -12,7 +12,7 @@ using RealWorld.Conduit.Domain;
 
 namespace RealWorld.Conduit.Application;
 
-/// <summary>An article as the use cases show it: the entity, its tags in order, its author as a profile (no e-mail address) and the favorites (a query; none until favorites exist).</summary>
+/// <summary>An article as the use cases show it: the entity, its tags in order, its author as a profile (no e-mail address) and the favorites (queries of the join table, not stored counters).</summary>
 /// <param name="Article">The article.</param>
 /// <param name="TagList">Its tags, in the order they were sent.</param>
 /// <param name="Author">Its author as the caller sees it.</param>
@@ -51,6 +51,7 @@ public sealed class ArticleService : IArticleLookup
     private readonly IArticleTagStore _tags;
     private readonly IAccountStore _accounts;
     private readonly IFollowStore _follows;
+    private readonly IFavoriteStore _favorites;
     private readonly IUnitOfWork _unit;
     private readonly IIdGenerator _ids;
     private readonly TimeProvider _time;
@@ -58,8 +59,9 @@ public sealed class ArticleService : IArticleLookup
     private readonly IPermissionChecker _permissions;
 
     /// <summary>Creates the service.</summary>
-    public ArticleService(IArticleStore store, IArticleTagStore tags, IAccountStore accounts, IFollowStore follows, IUnitOfWork unit, IIdGenerator ids, TimeProvider time, ICallerAccessor caller, IPermissionChecker permissions)
+    public ArticleService(IArticleStore store, IArticleTagStore tags, IAccountStore accounts, IFollowStore follows, IFavoriteStore favorites, IUnitOfWork unit, IIdGenerator ids, TimeProvider time, ICallerAccessor caller, IPermissionChecker permissions)
     {
+        ArgumentNullException.ThrowIfNull(favorites);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(tags);
         ArgumentNullException.ThrowIfNull(accounts);
@@ -73,6 +75,7 @@ public sealed class ArticleService : IArticleLookup
         _tags = tags;
         _accounts = accounts;
         _follows = follows;
+        _favorites = favorites;
         _unit = unit;
         _ids = ids;
         _time = time;
@@ -190,7 +193,7 @@ public sealed class ArticleService : IArticleLookup
 
     /// <summary>
     /// Deletes an article: 401 without a caller, 403 without <c>Conduit.Articles.Delete</c>. Another's article only when <paramref name="allowModeration"/> (the native Delete) and the caller holds
-    /// <c>Conduit.Articles.Moderate</c>; otherwise 403. Its tags go with it.
+    /// <c>Conduit.Articles.Moderate</c>; otherwise 403. Its tags, comments and favorites go with it (the foreign keys cascade in the database).
     /// </summary>
     public async Task DeleteAsync(Article entity, bool allowModeration, CancellationToken cancellationToken)
     {
@@ -223,14 +226,60 @@ public sealed class ArticleService : IArticleLookup
             authorId = author.Id;
         }
 
+        Guid? favoritedBy = null;
         if (filter.Favorited is not null)
         {
-            // Favorites come with stage RW4; until then no account has favorited anything.
-            return new ArticleViewSlice([], 0);
+            var account = await _accounts.FindByUsernameAsync(filter.Favorited, cancellationToken).ConfigureAwait(false);
+            if (account is null)
+            {
+                return new ArticleViewSlice([], 0);
+            }
+
+            favoritedBy = account.Id;
         }
 
-        var slice = await _store.QueryAsync(new ArticleQuery { Tag = filter.Tag, AuthorId = authorId, Offset = offset, Limit = limit }, cancellationToken).ConfigureAwait(false);
+        var slice = await _store.QueryAsync(new ArticleQuery { Tag = filter.Tag, AuthorId = authorId, FavoritedBy = favoritedBy, Offset = offset, Limit = limit }, cancellationToken).ConfigureAwait(false);
         return new ArticleViewSlice(await ViewManyAsync(slice.Items, cancellationToken).ConfigureAwait(false), slice.Total);
+    }
+
+    /// <summary>
+    /// The caller favorites the article: 401 without a caller. Repeating it changes nothing (one row per pair). A concurrent favorite of the same pair that commits first makes this one a lost race
+    /// (<see cref="ConcurrencyConflictException"/>): the caller repeats the use case (<c>ConflictRetry</c>), and the next attempt finds the row and does nothing. No permission beyond being an account: a favorite
+    /// changes only the caller's own relation (as a follow does).
+    /// </summary>
+    public async Task<ArticleView> FavoriteAsync(Article entity, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        var caller = _caller.Current ?? throw EolentException.Unauthenticated();
+        if (await _favorites.FindAsync(entity.Id, caller.Id, cancellationToken).ConfigureAwait(false) is null)
+        {
+            _favorites.Add(new Favorite { Id = _ids.NewId(), ArticleId = entity.Id, AccountId = caller.Id, CreatedAt = _time.GetUtcNow() });
+            try
+            {
+                await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (UniqueViolationException exception) when (exception.ConstraintName?.Contains("favorites", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                throw new ConcurrencyConflictException("A concurrent favorite of the same article by the same account won the race.", exception);
+            }
+        }
+
+        return await ViewAsync(entity, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The caller no longer favorites the article: 401 without a caller. Repeating it changes nothing; a concurrent unfavorite is a lost race that the caller repeats.</summary>
+    public async Task<ArticleView> UnfavoriteAsync(Article entity, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        var caller = _caller.Current ?? throw EolentException.Unauthenticated();
+        var favorite = await _favorites.FindAsync(entity.Id, caller.Id, cancellationToken).ConfigureAwait(false);
+        if (favorite is not null)
+        {
+            _favorites.Remove(favorite);
+            await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return await ViewAsync(entity, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The feed: the articles of the accounts the caller follows, newest first, paged by offset; 401 without a caller.</summary>
@@ -252,7 +301,7 @@ public sealed class ArticleService : IArticleLookup
         return (await ViewManyAsync([entity], cancellationToken).ConfigureAwait(false))[0];
     }
 
-    /// <summary>The views of articles for the caller, in the same order, with a fixed number of queries (authors, follows, tags).</summary>
+    /// <summary>The views of articles for the caller, in the same order, with a fixed number of queries (authors, follows, tags, favorite counts, the caller's favorites).</summary>
     public async Task<IReadOnlyList<ArticleView>> ViewManyAsync(IReadOnlyList<Article> articles, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(articles);
@@ -267,7 +316,12 @@ public sealed class ArticleService : IArticleLookup
         IReadOnlySet<Guid> followed = caller is null
             ? new HashSet<Guid>()
             : await _follows.FollowedAmongAsync(caller.Id, [.. authorIds.Where(id => id != caller.Id)], cancellationToken).ConfigureAwait(false);
-        var tags = await _tags.TagsOfAsync([.. articles.Select(static a => a.Id)], cancellationToken).ConfigureAwait(false);
+        var articleIds = articles.Select(static a => a.Id).ToList();
+        var tags = await _tags.TagsOfAsync(articleIds, cancellationToken).ConfigureAwait(false);
+        var counts = await _favorites.CountsAsync(articleIds, cancellationToken).ConfigureAwait(false);
+        IReadOnlySet<Guid> favorited = caller is null
+            ? new HashSet<Guid>()
+            : await _favorites.FavoritedAmongAsync(caller.Id, articleIds, cancellationToken).ConfigureAwait(false);
         return
         [
             .. articles.Select(a =>
@@ -277,8 +331,8 @@ public sealed class ArticleService : IArticleLookup
                     a,
                     tags.TryGetValue(a.Id, out var list) ? list : [],
                     new Profile(author.Id, author.Username, author.Bio, author.Image, followed.Contains(author.Id)),
-                    Favorited: false,
-                    FavoritesCount: 0);
+                    Favorited: favorited.Contains(a.Id),
+                    FavoritesCount: counts.TryGetValue(a.Id, out var count) ? count : 0);
             }),
         ];
     }
