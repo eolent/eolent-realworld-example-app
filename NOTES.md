@@ -373,3 +373,37 @@ So every page exists and works. The next stage's files (`articles`, `comments`, 
 - The next stage's pages are built but unchecked against their e2e files.
 - The site is not in `deploy/` (no image, no proxy route). A deployment would serve it from the same origin as `/api` and needs no CORS.
 - As before: the audited read of e-mail by moderators, and per-row audit entries for cascaded deletes.
+
+## RW7: the public site, second half (2026-11-27)
+
+RW6 had already built every page (see its "Deviation: the whole site"), so this stage was a run of the six new Playwright files and three fixes. First run: 56 of 59 passed.
+
+### What changed
+
+- **The profile's bio is always a paragraph.** A null or empty bio is now an empty `<p>` in `.user-info`, not a missing one. `null-fields` reads `.user-info p` and expects `""`; the specification's template has the `<p>` too.
+- **The comment hint's sign-in links come back to the article.** A visitor on an article sees "Sign in or sign up to add comments". The links are now `/login?redirect=/article/<slug>` and `/register?redirect=…`, and the auth pages go back there after success.
+  - Why: `comments` asserts `a[href="/login"]` is visible with a strict locator, so an anonymous article page may hold only one link to the bare `/login`, the navbar's. The way back is a small gain for the reader as well.
+  - `authSearch` in `src/router.tsx` takes only a path of this site as `redirect`: one leading slash, not `//` or `/\`, no control characters. Anything else is dropped and the page goes to `/` as before, so the parameter is no open redirect.
+  - The protected pages still send a visitor to the bare `/login` (the suites check that URL).
+- **`window.__conduit_debug__`, favorites, follows, the editor, settings and comments** were already as the selectors contract names them; no change.
+
+### Tests of this stage
+
+- `site/src/pages.test.tsx` (vitest, 7) renders the whole app:
+  - the article body's `<script>` and `<img onerror>` stay text, and the tags keep their order;
+  - a visitor gets exactly one bare `/login` link (the navbar's), the hint with the way back, no comment form and no delete;
+  - the author gets Edit and Delete and no Favorite; another reader gets Follow, Favorite and the comment form, and only the own comment's delete;
+  - a comment's markup is text;
+  - a null bio is an empty `.user-info p`, with the default avatar, and no `null` or `@` on the profile;
+  - `authSearch` refuses `//…`, `/\…`, schemes and control characters; signing in from `?redirect=/article/a-1` lands there.
+- The site now has 60 vitest tests. The host, module and architecture tests are unchanged (61, 74, 6) and pass.
+
+### Results
+
+- `e2e` with all 12 files: 140 passed.
+- `oracle`, 13 files: all pass.
+- `dotnet build`, `dotnet test` and `--manifests=check` pass. In `site/`, the typecheck, tests and build pass. In `web/`, the typecheck and its 26 tests pass after an `npm ci`; the copy of this stage had no `node_modules`.
+
+### Left
+
+- As in RW6: the site is not in `deploy/`; the audited read of e-mail by moderators; per-row audit entries for cascaded deletes.

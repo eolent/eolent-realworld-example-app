@@ -7,5 +7,5 @@ The token is in `localStorage["jwtToken"]`; `window.__conduit_debug__` is the de
 - `dev/site-up.sh` builds it for `SITE_API_URL` (default `http://localhost:8000/api`) and serves it on http://localhost:3000; `dev/site-down.sh` stops it. The host allows that origin in Development only.
 - `npm run typecheck`, `npm test` (vitest), `npm run build` (a build by hand goes to `dist/`, which the served site does not use).
 - `src/session.ts`: the sign-in (the kit's `AuthSession` plus the states `loading`, `authenticated`, `unauthenticated`, `unavailable`); `src/api.ts`: the client and the error lines; `src/router.tsx`: the routes;
-  `src/markdown.tsx`: article bodies as React elements, never HTML.
+  `src/markdown.tsx`: article bodies as React elements, never HTML. `/login` and `/register` take `?redirect=<a path of this site>` (checked by `authSearch`) to return to after success.
 - The packages it ships and their licences: `THIRD-PARTY.md`.

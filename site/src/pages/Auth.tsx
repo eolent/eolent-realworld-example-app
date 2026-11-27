@@ -4,8 +4,8 @@ import { errorMessages } from "../api";
 import { ErrorList } from "../components/ErrorList";
 import { useSiteSession } from "../hooks";
 
-/** The sign-in page (`/login`) or the registration page (`/register`); both go to the home page when they succeed and show the API's errors otherwise. */
-export function AuthPage(props: { readonly mode: "login" | "register" }): ReactNode {
+/** The sign-in page (`/login`) or the registration page (`/register`); both go to the home page (or to `redirect`, a path of this site that the router has checked) when they succeed and show the API's errors otherwise. */
+export function AuthPage(props: { readonly mode: "login" | "register"; readonly redirect?: string | undefined }): ReactNode {
   const session = useSiteSession();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
@@ -25,7 +25,7 @@ export function AuthPage(props: { readonly mode: "login" | "register" }): ReactN
       } else {
         await session.login(email, password);
       }
-      await navigate({ to: "/" });
+      await navigate({ to: props.redirect ?? "/" });
     } catch (error) {
       setErrors(errorMessages(error));
       setBusy(false);
