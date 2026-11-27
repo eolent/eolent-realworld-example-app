@@ -26,13 +26,19 @@ jobs:
           "$HOME/hurl/bin/hurl" --version | head -n 1
       - name: Pinned RealWorld inputs
         run: build/fetch-realworld.sh
-      # The Eolent packages are not on nuget.org yet: build them from the pinned commit of eolent-dotnet (docs/getting-started.md there). The repository is private; the secret holds a read-only token.
-      - name: Eolent packages from the pinned commit
-        env:
-          EOLENT_DOTNET_SOURCE: https://x-access-token:${{ secrets.EOLENT_DOTNET_READ_TOKEN }}@github.com/eolent/eolent-dotnet.git
+      # The Eolent packages are not on nuget.org yet: the ones built from the pinned commit of eolent-dotnet are committed under build/eolent-feed (see its README).
+      - name: Eolent packages and tools from the committed feed
         run: |
-          [[ -n "${{ secrets.EOLENT_DOTNET_READ_TOKEN }}" ]] || { echo "The secret EOLENT_DOTNET_READ_TOKEN (read access to eolent/eolent-dotnet) is not set."; exit 1; }
-          build/pack-eolent.sh
+          mkdir -p .cache/home .cache/packages .cache/tools
+          {
+            echo "export DOTNET_CLI_HOME=$PWD/.cache/home NUGET_PACKAGES=$PWD/.cache/packages DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1"
+            echo "export RestoreAdditionalProjectSources=$PWD/build/eolent-feed"
+            echo "export PATH=$PWD/.cache/tools:\$PATH"
+          } > .cache/eolent-env.sh
+          source .cache/eolent-env.sh
+          version=$(ls build/eolent-feed/Eolent.Cli.*.nupkg | sed -E 's/.*Eolent\.Cli\.(.*)\.nupkg/\1/')
+          dotnet tool install Eolent.Cli --tool-path .cache/tools --add-source build/eolent-feed --version "$version"
+          dotnet tool install dotnet-ef --tool-path .cache/tools
       - name: Build (warnings are errors)
         run: |
           source .cache/eolent-env.sh
@@ -58,8 +64,35 @@ jobs:
           source .cache/eolent-env.sh
           export RW_INPUTS="$PWD/.cache/realworld" ORACLE_FILES="$(tr '\n' ' ' < build/oracle-files.txt)"
           agent/oracle.sh --running
+<<<<<<< HEAD
       - name: The Compose stack builds, starts and answers the Hurl files
         if: hashFiles('deploy/check.sh') != ''
         run: |
           source .cache/eolent-env.sh
           NUGET_FEED="$PWD/build/eolent-feed" HURL_DIR="$PWD/.cache/realworld/specs/api/hurl" bash deploy/check.sh
+=======
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The conformance suite of the hub, at the pinned commit
+        run: |
+          git clone -q https://github.com/eolent/eolent.git .cache/hub
+          git -C .cache/hub checkout -q "$(tr -d '[:space:]' < build/hub-ref.txt)"
+      - name: Conformance suite against /api/v1
+        if: hashFiles('dev/conformance.sh') != ''
+        run: |
+          source .cache/eolent-env.sh
+          EOLENT_CONFORMANCE="$PWD/.cache/hub/conformance" bash dev/conformance.sh
+      - name: Admin web project (typecheck, tests, build)
+        if: hashFiles('web/package.json') != ''
+        run: cd web && npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run build
+      - name: Public site (typecheck, tests, build)
+        if: hashFiles('site/package.json') != ''
+        run: cd site && npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run build
+      - name: Playwright files of the pinned RealWorld commit against the site
+        if: hashFiles('site/package.json') != ''
+        run: |
+          source .cache/eolent-env.sh
+          export RW_INPUTS="$PWD/.cache/realworld" RW_CACHE="$PWD/.cache" E2E_FILES="$(tr '\n' ' ' < build/e2e-files.txt)"
+          agent/e2e.sh
+>>>>>>> origin/main
