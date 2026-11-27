@@ -11,7 +11,8 @@ permissions:
 jobs:
   application:
     name: build, test, oracle
-    runs-on: ubuntu-latest
+    # Ubuntu 22.04: the Hurl release binary is linked against libxml2.so.2, which newer images no longer ship.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -22,8 +23,6 @@ jobs:
           curl -fsSL -o hurl.tar.gz https://github.com/Orange-OpenSource/hurl/releases/download/8.1.0/hurl-8.1.0-x86_64-unknown-linux-gnu.tar.gz
           mkdir -p "$HOME/hurl" && tar xzf hurl.tar.gz -C "$HOME/hurl" --strip-components=1
           echo "$HOME/hurl/bin" >> "$GITHUB_PATH"
-          sudo apt-get update -y >/dev/null
-          "$HOME/hurl/bin/hurl" --version >/dev/null 2>&1 || sudo apt-get install -y libxml2 || sudo apt-get install -y libxml2-16
           "$HOME/hurl/bin/hurl" --version | head -n 1
       - name: Pinned RealWorld inputs
         run: build/fetch-realworld.sh
