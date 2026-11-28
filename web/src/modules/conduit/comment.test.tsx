@@ -11,15 +11,12 @@ stubDialogs();
 
 const comment = {
   id: "r1",
-  number: 7,
-  articleId: "0193a1b2-0000-7000-8000-0000000000a1",
-  authorId: "0193a1b2-0000-7000-8000-0000000000b1",
   body: "Sample body",
   version: "v1",
   createdAt: "2026-11-26T10:00:00Z",
   updatedAt: "2026-11-26T10:00:00Z",
 };
-const readAndCreate = ["Conduit.Comments.Read", "Conduit.Comments.Create", "Conduit.Comments.Delete"];
+const readAndCreate = ["Conduit.Comments.Read", "Conduit.Comments.Create", "Conduit.Comments.Update"];
 const list = (items: readonly unknown[]) => () => ({ items, nextCursor: null });
 
 function page(client: ReturnType<typeof fakeClient>["client"], permissions: readonly string[]) {
@@ -70,7 +67,7 @@ describe("the Comment screens", () => {
     });
     page(client, readAndCreate);
     fireEvent.click((await screen.findAllByRole("button", { name: "New comment" }))[0] as HTMLElement);
-    fireEvent.change(screen.getByLabelText(/^Article/), { target: { value: comment.articleId } });
+    fireEvent.change(screen.getByLabelText(/^Article/), { target: { value: "01937f6e-3c2a-7b40-9a65-6c0d1e2f3a4b" } });
     fireEvent.change(screen.getByLabelText(/^Body/), { target: { value: "First" } });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(await screen.findByText("Body is required.")).toBeTruthy();
@@ -83,19 +80,8 @@ describe("the Comment screens", () => {
     const first = posts[0]?.options as { body: Record<string, unknown>; headers: Record<string, string> };
     const second = posts[1]?.options as { headers: Record<string, string> };
     expect(first.headers["Idempotency-Key"]).toBeTruthy();
+    expect(first.body).toEqual({ articleId: "01937f6e-3c2a-7b40-9a65-6c0d1e2f3a4b", body: "First" });
     expect(second.headers["Idempotency-Key"]).toBe(first.headers["Idempotency-Key"]);
-  });
-
-  it("shows a comment read-only: a comment is never changed", async () => {
-    const { client, calls } = fakeClient({
-      "GET /api/v1/comments": list([comment]),
-      "GET /api/v1/comments/{commentId}": () => comment,
-    });
-    page(client, readAndCreate);
-    fireEvent.click(await screen.findByRole("link", { name: "Sample body" }));
-    expect(await screen.findByText(comment.articleId)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
   });
 
   it("offers no create button to a person who may only read", async () => {

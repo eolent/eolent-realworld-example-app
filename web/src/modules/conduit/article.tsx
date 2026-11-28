@@ -27,10 +27,10 @@ import {
   TableRow,
 } from "@eolent/ui";
 import { useAppClient } from "../../client-context.tsx";
+import { RemoveAction } from "./remove.tsx";
 import type { operations } from "../../generated/schema.d.ts";
 import { asText, createBodyOf, patchBodyOf, textOf, valuesOfRecord } from "../fields.ts";
 import type { Converter } from "../fields.ts";
-import { RemoveAction } from "./remove.tsx";
 
 type ArticleRecord = operations["conduitArticlesGet"]["responses"][200]["content"]["application/json"];
 type CreateBody = operations["conduitArticlesCreate"]["requestBody"]["content"]["application/json"];
@@ -53,9 +53,9 @@ const kinds = {
 function useArticleSpecs(): readonly FieldSpec[] {
   const t = useT();
   return [
-    { name: "title", label: t("conduit.article.field.title"), required: true, maxLength: 200 },
+    { name: "title", label: t("conduit.article.field.title"), type: "textarea", required: true, maxLength: 300 },
     { name: "description", label: t("conduit.article.field.description"), type: "textarea", required: true, maxLength: 1000 },
-    { name: "body", label: t("conduit.article.field.body"), type: "textarea", required: true, maxLength: 4000 },
+    { name: "body", label: t("conduit.article.field.body"), type: "textarea", required: true, maxLength: 100000 },
   ];
 }
 
@@ -95,11 +95,9 @@ export function ArticlePage(): ReactNode {
               <TableRow>
                 <TableHead>{t("conduit.article.field.title")}</TableHead>
                 <TableHead>{t("conduit.article.field.description")}</TableHead>
-                {/* A list item has no body (the native list leaves it out). */}
+                <TableHead>{t("conduit.article.field.body")}</TableHead>
                 <Allowed permission="Conduit.Articles.Moderate">
-                  <TableHead>
-                    <span className="sr-only">{t("conduit.article.actions")}</span>
-                  </TableHead>
+                  <TableHead>{t("conduit.article.actions")}</TableHead>
                 </Allowed>
               </TableRow>
             </TableHeader>
@@ -119,19 +117,14 @@ export function ArticlePage(): ReactNode {
                     </RecordLink>
                   </TableCell>
                   <TableCell>{textOf(article.description)}</TableCell>
+                  <TableCell>{textOf(article.body)}</TableCell>
                   <Allowed permission="Conduit.Articles.Moderate">
-                    <TableCell className="text-right">
-                      {/* Moderation only (Conduit.Articles.Moderate), never Delete: a member sees no remove action, not even on its own article. */}
+                    <TableCell>
                       <RemoveAction
                         permission="Conduit.Articles.Moderate"
-                        texts="conduit.article"
+                        label="conduit.article.remove"
                         name={textOf(article.title)}
-                        remove={() =>
-                          client.delete("/api/v1/articles/{articleId}", {
-                            path: { articleId: article.id },
-                            headers: { "If-Match": ifMatch(article) },
-                          })
-                        }
+                        remove={() => client.delete("/api/v1/articles/{articleId}", { path: { articleId: article.id } })}
                         onRemoved={() => {
                           if (selected === article.id) {
                             setSelected(undefined);
@@ -280,9 +273,21 @@ function ArticleDetail(props: { readonly id: string; readonly onChanged: () => v
     <Card>
       <CardHeader className="flex-row items-center justify-between">
         <CardTitle as="h2">{textOf(article.title)}</CardTitle>
-        <Button variant="outline" size="sm" onClick={props.onClose}>
-          {t("conduit.article.close")}
-        </Button>
+        <div className="flex gap-2">
+          <RemoveAction
+            permission="Conduit.Articles.Moderate"
+            label="conduit.article.remove"
+            name={textOf(article.title)}
+            remove={() => client.delete("/api/v1/articles/{articleId}", { path: { articleId: article.id } })}
+            onRemoved={() => {
+              props.onChanged();
+              props.onClose();
+            }}
+          />
+          <Button variant="outline" size="sm" onClick={props.onClose}>
+            {t("conduit.article.close")}
+          </Button>
+        </div>
       </CardHeader>
       <CardContent>
         <ArticleForm

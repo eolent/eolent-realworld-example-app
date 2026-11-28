@@ -1,67 +1,83 @@
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { errorMessages, type Article } from "../api";
-import { ErrorList } from "../components/ErrorList";
-import { useClient } from "../hooks";
-import { RequireUser } from "./RequireUser";
+import { api, messagesOf } from "../api/client.ts";
+import type { Article } from "../api/client.ts";
+import { ErrorList, articleHref, useRequireAuth } from "../app.tsx";
 
-/** Adds a tag to a list: trimmed, not blank, not twice; the order is the order of entry. */
-export function addTag(tags: readonly string[], entry: string): string[] {
-  const tag = entry.trim();
-  return tag === "" || tags.includes(tag) ? [...tags] : [...tags, tag];
-}
-
-function EditorForm(props: { readonly article?: Article }): ReactNode {
-  const client = useClient();
-  const queries = useQueryClient();
+/** A new article (/editor) or a change of one (/editor/:slug). */
+export function Editor(props: { readonly slug: string | undefined }): ReactNode {
+  const state = useRequireAuth();
   const navigate = useNavigate();
-  const [title, setTitle] = useState(props.article?.title ?? "");
-  const [description, setDescription] = useState(props.article?.description ?? "");
-  const [body, setBody] = useState(props.article?.body ?? "");
-  const [tagEntry, setTagEntry] = useState("");
-  const [tags, setTags] = useState<string[]>(props.article?.tagList ?? []);
-  const [errors, setErrors] = useState<string[] | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const onTagKey = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === "Enter" || event.key === ",") {
-      event.preventDefault();
-      setTags((current) => addTag(current, tagEntry));
-      setTagEntry("");
+  const queries = useQueryClient();
+  const slug = props.slug;
+  const existing = useQuery({
+    queryKey: ["article", slug],
+    queryFn: async () => ((await api.get("/articles/{slug}", { path: { slug: slug ?? "" } })) as { article?: Article } | undefined)?.article ?? null,
+    enabled: slug !== undefined,
+  });
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [body, setBody] = useState("");
+  const [tag, setTag] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [pending, setPending] = useState(false);
+  const loaded = existing.data;
+  useEffect(() => {
+    if (loaded) {
+      setTitle(loaded.title);
+      setDescription(loaded.description);
+      setBody(loaded.body);
+      setTags([...loaded.tagList]);
     }
-  };
-  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
-    setBusy(true);
-    setErrors(null);
-    const tagList = addTag(tags, tagEntry);
-    try {
-      const answer = props.article
-        ? await client.put("/articles/{slug}", { path: { slug: props.article.slug }, body: { article: { title, description, body, tagList } } })
-        : await client.post("/articles", { body: { article: { title, description, body, tagList } } });
-      const slug = (answer as { article?: { slug?: unknown } } | undefined)?.article?.slug;
-      if (typeof slug !== "string") {
-        throw new Error("The server sent an answer the site cannot read.");
-      }
-      await queries.invalidateQueries({ queryKey: ["articles"] });
-      await queries.invalidateQueries({ queryKey: ["tags"] });
-      queries.removeQueries({ queryKey: ["article", slug] });
-      await navigate({ to: "/article/$slug", params: { slug } });
-    } catch (error) {
-      setErrors(error instanceof Error && error.message.startsWith("The server sent") ? [error.message] : errorMessages(error));
-      setBusy(false);
+  }, [loaded]);
+  if (state.status === "unauthenticated") {
+    return null;
+  }
+  const addTag = (): void => {
+    const text = tag.trim();
+    if (text.length > 0 && !tags.includes(text)) {
+      setTags([...tags, text]);
     }
+    setTag("");
   };
-
+  const publish = (): void => {
+    setPending(true);
+    setErrors([]);
+    const article = { title, description, body, tagList: tags };
+    const call = slug === undefined ? api.post("/articles", { body: { article } }) : api.put("/articles/{slug}", { path: { slug }, body: { article } });
+    call.then(
+      (answer) => {
+        setPending(false);
+        const saved = (answer as { article?: Article } | undefined)?.article;
+        if (saved === undefined) {
+          setErrors(["The server sent an answer that could not be read."]);
+          return;
+        }
+        void queries.invalidateQueries();
+        void navigate({ href: articleHref(saved.slug) });
+      },
+      (error: unknown) => {
+        setPending(false);
+        setErrors(messagesOf(error));
+      },
+    );
+  };
   return (
     <div className="editor-page">
       <div className="container page">
         <div className="row">
           <div className="col-md-10 offset-md-1 col-xs-12">
+            {existing.isError ? <ErrorList messages={messagesOf(existing.error)} /> : null}
             <ErrorList messages={errors} />
-            <form onSubmit={(event) => void submit(event)}>
-              <fieldset disabled={busy}>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+              }}
+            >
+              <fieldset disabled={pending}>
                 <fieldset className="form-group">
                   <input type="text" className="form-control form-control-lg" name="title" placeholder="Article Title" value={title} onChange={(e) => setTitle(e.target.value)} />
                 </fieldset>
@@ -72,16 +88,30 @@ function EditorForm(props: { readonly article?: Article }): ReactNode {
                   <textarea className="form-control" rows={8} name="body" placeholder="Write your article (in markdown)" value={body} onChange={(e) => setBody(e.target.value)}></textarea>
                 </fieldset>
                 <fieldset className="form-group">
-                  <input type="text" className="form-control" name="tags" placeholder="Enter tags" value={tagEntry} onChange={(e) => setTagEntry(e.target.value)} onKeyDown={onTagKey} />
+                  <input
+                    type="text"
+                    className="form-control"
+                    name="tags"
+                    placeholder="Enter tags"
+                    value={tag}
+                    onChange={(e) => setTag(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === ",") {
+                        e.preventDefault();
+                        addTag();
+                      }
+                    }}
+                    onBlur={addTag}
+                  />
                   <div className="tag-list">
-                    {tags.map((tag) => (
-                      <span key={tag} className="tag-default tag-pill">
-                        <i className="ion-close-round" role="button" aria-label={`Remove ${tag}`} onClick={() => setTags((current) => current.filter((t) => t !== tag))}></i> {tag}
+                    {tags.map((t) => (
+                      <span key={t} className="tag-default tag-pill">
+                        <i className="ion-close-round" role="button" aria-label={`Remove ${t}`} onClick={() => setTags(tags.filter((x) => x !== t))}></i> {t}
                       </span>
                     ))}
                   </div>
                 </fieldset>
-                <button className="btn btn-lg pull-xs-right btn-primary" type="submit">
+                <button className="btn btn-lg pull-xs-right btn-primary" type="button" onClick={publish}>
                   Publish Article
                 </button>
               </fieldset>
@@ -91,41 +121,4 @@ function EditorForm(props: { readonly article?: Article }): ReactNode {
       </div>
     </div>
   );
-}
-
-function EditExisting(props: { readonly slug: string }): ReactNode {
-  const client = useClient();
-  const article = useQuery({
-    queryKey: ["article", props.slug, "edit"],
-    queryFn: async ({ signal }) => {
-      const answer = (await client.get("/articles/{slug}", { path: { slug: props.slug }, signal })) as { article?: Article } | undefined;
-      if (!answer?.article || typeof answer.article.title !== "string") {
-        throw new Error("The article could not be read.");
-      }
-      return answer.article;
-    },
-    gcTime: 0,
-  });
-  if (article.isPending) {
-    return (
-      <div className="editor-page">
-        <div className="container page">Loading the article...</div>
-      </div>
-    );
-  }
-  if (article.isError) {
-    return (
-      <div className="editor-page">
-        <div className="container page">
-          <ErrorList messages={errorMessages(article.error)} />
-        </div>
-      </div>
-    );
-  }
-  return <EditorForm article={article.data} />;
-}
-
-/** The editor: a new article (`/editor`) or a change of one (`/editor/:slug`). */
-export function EditorPage(props: { readonly slug?: string }): ReactNode {
-  return <RequireUser>{() => (props.slug ? <EditExisting key={props.slug} slug={props.slug} /> : <EditorForm key="new" />)}</RequireUser>;
 }

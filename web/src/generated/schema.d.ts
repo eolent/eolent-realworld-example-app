@@ -7,7 +7,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The Accounts of the current tenant. */
+        /** The Accounts of the current tenant, with their e-mail addresses (each read is audited). */
         get: operations["conduitAccountsList"];
         put?: never;
         post?: never;
@@ -24,14 +24,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One Account of the current tenant. */
+        /** One Account of the current tenant, with its e-mail address (the read is audited). */
         get: operations["conduitAccountsGet"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Change an Account (JSON Merge Patch): username, e-mail address, bio, image and password. */
+        /** Change an Account (JSON Merge Patch): username, e-mail, bio and image. */
         patch: operations["conduitAccountsUpdate"];
         trace?: never;
     };
@@ -44,7 +44,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Promote an account to moderator or demote it; the last moderator cannot be demoted. */
+        /** Promote or demote a moderator; the last moderator cannot be demoted (409). */
         post: operations["conduitAccountsSetModerator"];
         delete?: never;
         options?: never;
@@ -59,10 +59,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The Articles of the current tenant, newest first, without their bodies. */
+        /** The Articles of the current tenant. */
         get: operations["conduitArticlesList"];
         put?: never;
-        /** Write an Article; its author is the caller. */
+        /** Create an Article written by the caller. */
         post: operations["conduitArticlesCreate"];
         delete?: never;
         options?: never;
@@ -81,11 +81,11 @@ export interface paths {
         get: operations["conduitArticlesGet"];
         put?: never;
         post?: never;
-        /** Delete an own Article, or another's with Conduit.Articles.Moderate. */
+        /** Delete an Article with its comments and favorites: the caller's own, or anybody's with Conduit.Articles.Moderate. */
         delete: operations["conduitArticlesDelete"];
         options?: never;
         head?: never;
-        /** Change an own Article (JSON Merge Patch): title, description, body and tags; the slug does not change. */
+        /** Change an Article of the caller's own (JSON Merge Patch); the slug does not change. */
         patch: operations["conduitArticlesUpdate"];
         trace?: never;
     };
@@ -133,7 +133,7 @@ export interface paths {
         /** The Comments of the current tenant. */
         get: operations["conduitCommentsList"];
         put?: never;
-        /** Write a Comment on an Article; its author is the caller. */
+        /** Create a Comment written by the caller on an Article. */
         post: operations["conduitCommentsCreate"];
         delete?: never;
         options?: never;
@@ -152,7 +152,7 @@ export interface paths {
         get: operations["conduitCommentsGet"];
         put?: never;
         post?: never;
-        /** Delete an own Comment, or another's with Conduit.Comments.Moderate. */
+        /** Delete a Comment: the caller's own, or anybody's with Conduit.Comments.Moderate. */
         delete: operations["conduitCommentsDelete"];
         options?: never;
         head?: never;
@@ -303,7 +303,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The Accounts of the current tenant. */
+            /** @description The Accounts of the current tenant, with their e-mail addresses (each read is audited). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -369,7 +369,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One Account of the current tenant. */
+            /** @description One Account of the current tenant, with its e-mail address (the read is audited). */
             200: {
                 headers: {
                     /** @description The strong entity tag of the resource: its version in double quotes. */
@@ -449,19 +449,17 @@ export interface operations {
                     email?: string | null;
                     bio?: string | null;
                     image?: string | null;
-                    password?: string | null;
                 };
                 "application/json": {
                     username?: string | null;
                     email?: string | null;
                     bio?: string | null;
                     image?: string | null;
-                    password?: string | null;
                 };
             };
         };
         responses: {
-            /** @description Change an Account (JSON Merge Patch): username, e-mail address, bio, image and password. */
+            /** @description Change an Account (JSON Merge Patch): username, e-mail, bio and image. */
             200: {
                 headers: {
                     /** @description The strong entity tag of the resource: its version in double quotes. */
@@ -552,16 +550,14 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    moderator: boolean | null;
+                    moderator: boolean;
                 };
             };
         };
         responses: {
-            /** @description Promote an account to moderator or demote it; the last moderator cannot be demoted. */
+            /** @description Promote or demote a moderator; the last moderator cannot be demoted (409). */
             200: {
                 headers: {
-                    /** @description The strong entity tag of the resource: its version in double quotes. */
-                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -616,6 +612,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Another writer changed the same resource in each of the attempts the service makes; retry after the number of seconds in the Retry-After header, or the service is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     conduitArticlesList: {
@@ -632,7 +637,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The Articles of the current tenant, newest first, without their bodies. */
+            /** @description The Articles of the current tenant. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -645,7 +650,7 @@ export interface operations {
                             slug: string;
                             title: string;
                             description: string;
-                            tagList: string[];
+                            body: string;
                             /** Format: uuid */
                             authorId: string;
                             version: string;
@@ -702,16 +707,14 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    title: string | null;
-                    description: string | null;
-                    body: string | null;
-                    /** @default null */
-                    tagList?: string[] | null;
+                    title: string;
+                    description: string;
+                    body: string;
                 };
             };
         };
         responses: {
-            /** @description Write an Article; its author is the caller. */
+            /** @description Create an Article written by the caller. */
             201: {
                 headers: {
                     /** @description The strong entity tag of the resource: its version in double quotes. */
@@ -726,7 +729,6 @@ export interface operations {
                         title: string;
                         description: string;
                         body: string;
-                        tagList: string[];
                         /** Format: uuid */
                         authorId: string;
                         version: string;
@@ -810,7 +812,6 @@ export interface operations {
                         title: string;
                         description: string;
                         body: string;
-                        tagList: string[];
                         /** Format: uuid */
                         authorId: string;
                         version: string;
@@ -862,6 +863,62 @@ export interface operations {
     conduitArticlesDelete: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                articleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delete an Article with its comments and favorites: the caller's own, or anybody's with Conduit.Articles.Moderate. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is malformed or fails validation, or a tenant is required. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, invalid or expired credentials. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller lacks the permission, the feature is off, or the tenant is suspended or does not match. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The resource does not exist or is not visible to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    conduitArticlesUpdate: {
+        parameters: {
+            query?: never;
             header: {
                 /** @description The version of the resource this change is based on, as a strong entity tag: the ETag of the resource. */
                 "If-Match": string;
@@ -871,14 +928,45 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/merge-patch+json": {
+                    title?: string | null;
+                    description?: string | null;
+                    body?: string | null;
+                };
+                "application/json": {
+                    title?: string | null;
+                    description?: string | null;
+                    body?: string | null;
+                };
+            };
+        };
         responses: {
-            /** @description Delete an own Article, or another's with Conduit.Articles.Moderate. */
-            204: {
+            /** @description Change an Article of the caller's own (JSON Merge Patch); the slug does not change. */
+            200: {
                 headers: {
+                    /** @description The strong entity tag of the resource: its version in double quotes. */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        slug: string;
+                        title: string;
+                        description: string;
+                        body: string;
+                        /** Format: uuid */
+                        authorId: string;
+                        version: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
             };
             /** @description The request is malformed or fails validation, or a tenant is required. */
             400: {
@@ -927,105 +1015,6 @@ export interface operations {
             };
             /** @description If-Match is required and missing. */
             428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    conduitArticlesUpdate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                articleId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/merge-patch+json": {
-                    title?: string | null;
-                    description?: string | null;
-                    body?: string | null;
-                    tagList?: string[] | null;
-                };
-                "application/json": {
-                    title?: string | null;
-                    description?: string | null;
-                    body?: string | null;
-                    tagList?: string[] | null;
-                };
-            };
-        };
-        responses: {
-            /** @description Change an own Article (JSON Merge Patch): title, description, body and tags; the slug does not change. */
-            200: {
-                headers: {
-                    /** @description The strong entity tag of the resource: its version in double quotes. */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        slug: string;
-                        title: string;
-                        description: string;
-                        body: string;
-                        tagList: string[];
-                        /** Format: uuid */
-                        authorId: string;
-                        version: string;
-                        /** Format: date-time */
-                        createdAt: string;
-                        /** Format: date-time */
-                        updatedAt: string;
-                    };
-                };
-            };
-            /** @description The request is malformed or fails validation, or a tenant is required. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing, invalid or expired credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The caller lacks the permission, the feature is off, or the tenant is suspended or does not match. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The resource does not exist or is not visible to the caller. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Another writer changed the same resource in each of the attempts the service makes; retry after the number of seconds in the Retry-After header, or the service is unavailable. */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1213,7 +1202,6 @@ export interface operations {
                         items: {
                             /** Format: uuid */
                             id: string;
-                            number: number;
                             /** Format: uuid */
                             articleId: string;
                             /** Format: uuid */
@@ -1274,13 +1262,13 @@ export interface operations {
             content: {
                 "application/json": {
                     /** Format: uuid */
-                    articleId: string | null;
-                    body: string | null;
+                    articleId: string;
+                    body: string;
                 };
             };
         };
         responses: {
-            /** @description Write a Comment on an Article; its author is the caller. */
+            /** @description Create a Comment written by the caller on an Article. */
             201: {
                 headers: {
                     /** @description The strong entity tag of the resource: its version in double quotes. */
@@ -1291,7 +1279,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        number: number;
                         /** Format: uuid */
                         articleId: string;
                         /** Format: uuid */
@@ -1374,7 +1361,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         id: string;
-                        number: number;
                         /** Format: uuid */
                         articleId: string;
                         /** Format: uuid */
@@ -1429,10 +1415,7 @@ export interface operations {
     conduitCommentsDelete: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The version of the resource this change is based on, as a strong entity tag: the ETag of the resource. */
-                "If-Match": string;
-            };
+            header?: never;
             path: {
                 commentId: string;
             };
@@ -1440,7 +1423,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Delete an own Comment, or another's with Conduit.Comments.Moderate. */
+            /** @description Delete a Comment: the caller's own, or anybody's with Conduit.Comments.Moderate. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1476,24 +1459,6 @@ export interface operations {
             };
             /** @description The resource does not exist or is not visible to the caller. */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description If-Match does not match the current version of the resource. */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description If-Match is required and missing. */
-            428: {
                 headers: {
                     [name: string]: unknown;
                 };

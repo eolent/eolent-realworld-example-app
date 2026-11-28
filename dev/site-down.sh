@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
-# Stops what dev/site-up.sh started (the server of the built site). Idempotent.
-set -euo pipefail
-
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STATE="$ROOT/.dev"
-
-if [[ -f "$STATE/site.pid" ]]; then
-  PID="$(cat "$STATE/site.pid")"
-  if kill -0 "$PID" 2>/dev/null; then
-    kill "$PID" 2>/dev/null || true
-    for _ in $(seq 1 20); do kill -0 "$PID" 2>/dev/null || break; sleep 0.25; done
-    kill -9 "$PID" 2>/dev/null || true
-  fi
-  rm -f "$STATE/site.pid" "$STATE/site.stamp"
+# Stops the site that dev/site-up.sh started. Idempotent.
+set -uo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+if [[ -f "$root/.dev/site.pid" ]]; then
+  pid="$(cat "$root/.dev/site.pid")"
+  pkill -P "$pid" 2>/dev/null
+  kill "$pid" 2>/dev/null
+  rm -f "$root/.dev/site.pid"
 fi
-echo "The site is down"
+# A preview server left from an earlier run (its pid file lost) still holds the port.
+lsof -ti tcp:3000 -sTCP:LISTEN 2>/dev/null | while read -r p; do
+  if ps -o command= -p "$p" | grep -q "vite"; then kill "$p" 2>/dev/null; fi
+done
+exit 0

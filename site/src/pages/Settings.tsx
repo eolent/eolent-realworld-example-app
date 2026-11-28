@@ -1,44 +1,62 @@
+import { useEffect, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent, type ReactNode } from "react";
-import { errorMessages, type User } from "../api";
-import { ErrorList } from "../components/ErrorList";
-import { useSiteSession } from "../hooks";
-import type { UserChanges } from "../session";
-import { RequireUser } from "./RequireUser";
+import { api, messagesOf } from "../api/client.ts";
+import type { User } from "../api/client.ts";
+import { ErrorList, auth, profileHref, useRequireAuth } from "../app.tsx";
+import { textOf } from "../format.ts";
 
-function SettingsForm(props: { readonly user: User }): ReactNode {
-  const session = useSiteSession();
-  const queries = useQueryClient();
+export function Settings(): ReactNode {
+  const state = useRequireAuth();
   const navigate = useNavigate();
-  const [image, setImage] = useState(props.user.image ?? "");
-  const [username, setUsername] = useState(props.user.username);
-  const [bio, setBio] = useState(props.user.bio ?? "");
-  const [email, setEmail] = useState(props.user.email);
+  const queries = useQueryClient();
+  const user = state.user;
+  const [image, setImage] = useState("");
+  const [username, setUsername] = useState("");
+  const [bio, setBio] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [errors, setErrors] = useState<string[] | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
-    setBusy(true);
-    setErrors(null);
-    const changes: UserChanges = { image: image.trim() === "" ? null : image, username, bio: bio === "" ? null : bio, email, ...(password !== "" ? { password } : {}) };
-    try {
-      const user = await session.update(changes);
-      await queries.invalidateQueries();
-      await navigate({ to: "/profile/$username", params: { username: user.username } });
-    } catch (error) {
-      setErrors(errorMessages(error));
-      setBusy(false);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    if (user !== null) {
+      setImage(textOf(user.image));
+      setUsername(user.username);
+      setBio(textOf(user.bio));
+      setEmail(user.email);
     }
+  }, [user]);
+  if (state.status !== "authenticated" || user === null) {
+    return (
+      <div className="settings-page">
+        <div className="container page">{state.status === "unavailable" ? "Your settings cannot be loaded while the server is unreachable." : "Loading..."}</div>
+      </div>
+    );
+  }
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    setPending(true);
+    setErrors([]);
+    const change = { image, username, bio, email, ...(password.length > 0 ? { password } : {}) };
+    api.put("/user", { body: { user: change } }).then(
+      (answer) => {
+        setPending(false);
+        const updated = (answer as { user?: User } | undefined)?.user;
+        if (updated === undefined) {
+          setErrors(["The server sent an answer that could not be read."]);
+          return;
+        }
+        auth.signedIn(updated);
+        void queries.invalidateQueries();
+        void navigate({ href: profileHref(updated.username) });
+      },
+      (error: unknown) => {
+        setPending(false);
+        setErrors(messagesOf(error));
+      },
+    );
   };
-  const logout = async (): Promise<void> => {
-    await session.signOut();
-    queries.clear();
-    await navigate({ to: "/" });
-  };
-
   return (
     <div className="settings-page">
       <div className="container page">
@@ -46,8 +64,8 @@ function SettingsForm(props: { readonly user: User }): ReactNode {
           <div className="col-md-6 offset-md-3 col-xs-12">
             <h1 className="text-xs-center">Your Settings</h1>
             <ErrorList messages={errors} />
-            <form onSubmit={(event) => void submit(event)}>
-              <fieldset disabled={busy}>
+            <form onSubmit={submit}>
+              <fieldset disabled={pending}>
                 <fieldset className="form-group">
                   <input className="form-control" type="text" name="image" placeholder="URL of profile picture" value={image} onChange={(e) => setImage(e.target.value)} />
                 </fieldset>
@@ -58,7 +76,7 @@ function SettingsForm(props: { readonly user: User }): ReactNode {
                   <textarea className="form-control form-control-lg" rows={8} name="bio" placeholder="Short bio about you" value={bio} onChange={(e) => setBio(e.target.value)}></textarea>
                 </fieldset>
                 <fieldset className="form-group">
-                  <input className="form-control form-control-lg" type="email" name="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                  <input className="form-control form-control-lg" type="text" name="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
                 </fieldset>
                 <fieldset className="form-group">
                   <input className="form-control form-control-lg" type="password" name="password" placeholder="New Password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -69,7 +87,17 @@ function SettingsForm(props: { readonly user: User }): ReactNode {
               </fieldset>
             </form>
             <hr />
-            <button type="button" className="btn btn-outline-danger" onClick={() => void logout()}>
+            <button
+              className="btn btn-outline-danger"
+              type="button"
+              onClick={() => {
+                // Leave the page first: it sends an anonymous visitor to /login, and the sign-out must end on the home page.
+                void navigate({ to: "/" }).then(() => {
+                  void auth.signOut();
+                  queries.clear();
+                });
+              }}
+            >
               Or click here to logout.
             </button>
           </div>
@@ -77,8 +105,4 @@ function SettingsForm(props: { readonly user: User }): ReactNode {
       </div>
     </div>
   );
-}
-
-export function SettingsPage(): ReactNode {
-  return <RequireUser>{(user) => <SettingsForm key={user.username} user={user} />}</RequireUser>;
 }

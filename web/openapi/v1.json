@@ -11,7 +11,7 @@
         "tags": [
           "conduit"
         ],
-        "summary": "The Accounts of the current tenant.",
+        "summary": "The Accounts of the current tenant, with their e-mail addresses (each read is audited).",
         "x-eolent-permission": "Conduit.Accounts.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -60,7 +60,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The Accounts of the current tenant.",
+            "description": "The Accounts of the current tenant, with their e-mail addresses (each read is audited).",
             "content": {
               "application/json": {
                 "schema": {
@@ -178,7 +178,7 @@
         "tags": [
           "conduit"
         ],
-        "summary": "One Account of the current tenant.",
+        "summary": "One Account of the current tenant, with its e-mail address (the read is audited).",
         "x-eolent-permission": "Conduit.Accounts.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -198,7 +198,7 @@
         ],
         "responses": {
           "200": {
-            "description": "One Account of the current tenant.",
+            "description": "One Account of the current tenant, with its e-mail address (the read is audited).",
             "content": {
               "application/json": {
                 "schema": {
@@ -307,7 +307,7 @@
         "tags": [
           "conduit"
         ],
-        "summary": "Change an Account (JSON Merge Patch): username, e-mail address, bio, image and password.",
+        "summary": "Change an Account (JSON Merge Patch): username, e-mail, bio and image.",
         "x-eolent-permission": "Conduit.Accounts.Update",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -364,12 +364,6 @@
                       "string",
                       "null"
                     ]
-                  },
-                  "password": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
                   }
                 }
               }
@@ -401,12 +395,6 @@
                       "string",
                       "null"
                     ]
-                  },
-                  "password": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
                   }
                 }
               }
@@ -415,7 +403,7 @@
         },
         "responses": {
           "200": {
-            "description": "Change an Account (JSON Merge Patch): username, e-mail address, bio, image and password.",
+            "description": "Change an Account (JSON Merge Patch): username, e-mail, bio and image.",
             "content": {
               "application/json": {
                 "schema": {
@@ -546,7 +534,7 @@
         "tags": [
           "conduit"
         ],
-        "summary": "Promote an account to moderator or demote it; the last moderator cannot be demoted.",
+        "summary": "Promote or demote a moderator; the last moderator cannot be demoted (409).",
         "x-eolent-permission": "Conduit.Accounts.SetModerator",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -572,10 +560,7 @@
                 "type": "object",
                 "properties": {
                   "moderator": {
-                    "type": [
-                      "boolean",
-                      "null"
-                    ]
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -587,7 +572,7 @@
         },
         "responses": {
           "200": {
-            "description": "Promote an account to moderator or demote it; the last moderator cannot be demoted.",
+            "description": "Promote or demote a moderator; the last moderator cannot be demoted (409).",
             "content": {
               "application/json": {
                 "schema": {
@@ -639,18 +624,20 @@
                   ]
                 }
               }
-            },
-            "headers": {
-              "ETag": {
-                "description": "The strong entity tag of the resource: its version in double quotes.",
-                "schema": {
-                  "type": "string"
-                }
-              }
             }
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Another writer changed the same resource in each of the attempts the service makes; retry after the number of seconds in the Retry-After header, or the service is unavailable.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -698,7 +685,7 @@
         "tags": [
           "conduit"
         ],
-        "summary": "The Articles of the current tenant, newest first, without their bodies.",
+        "summary": "The Articles of the current tenant.",
         "x-eolent-permission": "Conduit.Articles.Read",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -747,7 +734,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The Articles of the current tenant, newest first, without their bodies.",
+            "description": "The Articles of the current tenant.",
             "content": {
               "application/json": {
                 "schema": {
@@ -771,11 +758,8 @@
                           "description": {
                             "type": "string"
                           },
-                          "tagList": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
+                          "body": {
+                            "type": "string"
                           },
                           "authorId": {
                             "type": "string",
@@ -798,7 +782,7 @@
                           "slug",
                           "title",
                           "description",
-                          "tagList",
+                          "body",
                           "authorId",
                           "version",
                           "createdAt",
@@ -865,7 +849,7 @@
         "tags": [
           "conduit"
         ],
-        "summary": "Write an Article; its author is the caller.",
+        "summary": "Create an Article written by the caller.",
         "x-eolent-permission": "Conduit.Articles.Create",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -894,32 +878,13 @@
                 "type": "object",
                 "properties": {
                   "title": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": "string"
                   },
                   "description": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": "string"
                   },
                   "body": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "tagList": {
-                    "type": [
-                      "array",
-                      "null"
-                    ],
-                    "items": {
-                      "type": "string"
-                    },
-                    "default": null
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -933,7 +898,7 @@
         },
         "responses": {
           "201": {
-            "description": "Write an Article; its author is the caller.",
+            "description": "Create an Article written by the caller.",
             "content": {
               "application/json": {
                 "schema": {
@@ -954,12 +919,6 @@
                     },
                     "body": {
                       "type": "string"
-                    },
-                    "tagList": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
                     },
                     "authorId": {
                       "type": "string",
@@ -983,7 +942,6 @@
                     "title",
                     "description",
                     "body",
-                    "tagList",
                     "authorId",
                     "version",
                     "createdAt",
@@ -1060,7 +1018,7 @@
         "tags": [
           "conduit"
         ],
-        "summary": "Delete an own Article, or another\u0027s with Conduit.Articles.Moderate.",
+        "summary": "Delete an Article with its comments and favorites: the caller\u0027s own, or anybody\u0027s with Conduit.Articles.Moderate.",
         "x-eolent-permission": "Conduit.Articles.Delete",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -1076,43 +1034,14 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "If-Match",
-            "in": "header",
-            "required": true,
-            "description": "The version of the resource this change is based on, as a strong entity tag: the ETag of the resource.",
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
           "204": {
-            "description": "Delete an own Article, or another\u0027s with Conduit.Articles.Moderate."
+            "description": "Delete an Article with its comments and favorites: the caller\u0027s own, or anybody\u0027s with Conduit.Articles.Moderate."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "412": {
-            "description": "If-Match does not match the current version of the resource.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "428": {
-            "description": "If-Match is required and missing.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -1200,12 +1129,6 @@
                     "body": {
                       "type": "string"
                     },
-                    "tagList": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
                     "authorId": {
                       "type": "string",
                       "format": "uuid"
@@ -1228,7 +1151,6 @@
                     "title",
                     "description",
                     "body",
-                    "tagList",
                     "authorId",
                     "version",
                     "createdAt",
@@ -1293,7 +1215,7 @@
         "tags": [
           "conduit"
         ],
-        "summary": "Change an own Article (JSON Merge Patch): title, description, body and tags; the slug does not change.",
+        "summary": "Change an Article of the caller\u0027s own (JSON Merge Patch); the slug does not change.",
         "x-eolent-permission": "Conduit.Articles.Update",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -1306,6 +1228,15 @@
             "name": "articleId",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "The version of the resource this change is based on, as a strong entity tag: the ETag of the resource.",
             "schema": {
               "type": "string"
             }
@@ -1335,15 +1266,6 @@
                       "string",
                       "null"
                     ]
-                  },
-                  "tagList": {
-                    "type": [
-                      "array",
-                      "null"
-                    ],
-                    "items": {
-                      "type": "string"
-                    }
                   }
                 }
               }
@@ -1369,15 +1291,6 @@
                       "string",
                       "null"
                     ]
-                  },
-                  "tagList": {
-                    "type": [
-                      "array",
-                      "null"
-                    ],
-                    "items": {
-                      "type": "string"
-                    }
                   }
                 }
               }
@@ -1386,7 +1299,7 @@
         },
         "responses": {
           "200": {
-            "description": "Change an own Article (JSON Merge Patch): title, description, body and tags; the slug does not change.",
+            "description": "Change an Article of the caller\u0027s own (JSON Merge Patch); the slug does not change.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1407,12 +1320,6 @@
                     },
                     "body": {
                       "type": "string"
-                    },
-                    "tagList": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
                     },
                     "authorId": {
                       "type": "string",
@@ -1436,7 +1343,6 @@
                     "title",
                     "description",
                     "body",
-                    "tagList",
                     "authorId",
                     "version",
                     "createdAt",
@@ -1464,8 +1370,18 @@
               }
             }
           },
-          "503": {
-            "description": "Another writer changed the same resource in each of the attempts the service makes; retry after the number of seconds in the Retry-After header, or the service is unavailable.",
+          "412": {
+            "description": "If-Match does not match the current version of the resource.",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match is required and missing.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -1911,9 +1827,6 @@
                             "type": "string",
                             "format": "uuid"
                           },
-                          "number": {
-                            "type": "integer"
-                          },
                           "articleId": {
                             "type": "string",
                             "format": "uuid"
@@ -1939,7 +1852,6 @@
                         },
                         "required": [
                           "id",
-                          "number",
                           "articleId",
                           "authorId",
                           "body",
@@ -2008,7 +1920,7 @@
         "tags": [
           "conduit"
         ],
-        "summary": "Write a Comment on an Article; its author is the caller.",
+        "summary": "Create a Comment written by the caller on an Article.",
         "x-eolent-permission": "Conduit.Comments.Create",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -2037,17 +1949,11 @@
                 "type": "object",
                 "properties": {
                   "articleId": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
+                    "type": "string",
                     "format": "uuid"
                   },
                   "body": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -2060,7 +1966,7 @@
         },
         "responses": {
           "201": {
-            "description": "Write a Comment on an Article; its author is the caller.",
+            "description": "Create a Comment written by the caller on an Article.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2069,9 +1975,6 @@
                     "id": {
                       "type": "string",
                       "format": "uuid"
-                    },
-                    "number": {
-                      "type": "integer"
                     },
                     "articleId": {
                       "type": "string",
@@ -2098,7 +2001,6 @@
                   },
                   "required": [
                     "id",
-                    "number",
                     "articleId",
                     "authorId",
                     "body",
@@ -2177,7 +2079,7 @@
         "tags": [
           "conduit"
         ],
-        "summary": "Delete an own Comment, or another\u0027s with Conduit.Comments.Moderate.",
+        "summary": "Delete a Comment: the caller\u0027s own, or anybody\u0027s with Conduit.Comments.Moderate.",
         "x-eolent-permission": "Conduit.Comments.Delete",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -2193,43 +2095,14 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "If-Match",
-            "in": "header",
-            "required": true,
-            "description": "The version of the resource this change is based on, as a strong entity tag: the ETag of the resource.",
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
           "204": {
-            "description": "Delete an own Comment, or another\u0027s with Conduit.Comments.Moderate."
+            "description": "Delete a Comment: the caller\u0027s own, or anybody\u0027s with Conduit.Comments.Moderate."
           },
           "400": {
             "description": "The request is malformed or fails validation, or a tenant is required.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "412": {
-            "description": "If-Match does not match the current version of the resource.",
-            "content": {
-              "application/problem\u002Bjson": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "428": {
-            "description": "If-Match is required and missing.",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -2305,9 +2178,6 @@
                       "type": "string",
                       "format": "uuid"
                     },
-                    "number": {
-                      "type": "integer"
-                    },
                     "articleId": {
                       "type": "string",
                       "format": "uuid"
@@ -2333,7 +2203,6 @@
                   },
                   "required": [
                     "id",
-                    "number",
                     "articleId",
                     "authorId",
                     "body",

@@ -18,7 +18,7 @@ const account = {
   createdAt: "2026-11-26T10:00:00Z",
   updatedAt: "2026-11-26T10:00:00Z",
 };
-const moderator = ["Conduit.Accounts.Read", "Conduit.Accounts.Update", "Conduit.Accounts.SetModerator"];
+const readAndCreate = ["Conduit.Accounts.Read", "Conduit.Accounts.Create", "Conduit.Accounts.Update"];
 const list = (items: readonly unknown[]) => () => ({ items, nextCursor: null });
 
 function page(client: ReturnType<typeof fakeClient>["client"], permissions: readonly string[]) {
@@ -32,7 +32,7 @@ function page(client: ReturnType<typeof fakeClient>["client"], permissions: read
 describe("the Account screens", () => {
   it("lists the accounts", async () => {
     const { client } = fakeClient({ "GET /api/v1/accounts": list([account]) });
-    page(client, moderator);
+    page(client, readAndCreate);
     expect(await screen.findByText("Sample username")).toBeTruthy();
   });
 
@@ -42,7 +42,7 @@ describe("the Account screens", () => {
       "GET /api/v1/accounts/{accountId}": () => account,
       "PATCH /api/v1/accounts/{accountId}": () => ({ ...account, username: "Edited", version: "v2" }),
     });
-    page(client, moderator);
+    page(client, readAndCreate);
     fireEvent.click(await screen.findByRole("link", { name: "Sample username" }));
     const text = await screen.findByLabelText(/^Username/);
     fireEvent.change(text, { target: { value: "Edited" } });
@@ -55,9 +55,9 @@ describe("the Account screens", () => {
     expect(patch.headers["If-Match"]).toBe('"v1"');
   });
 
-  it("offers no create button, not even to a moderator: accounts are made by registration only", async () => {
+  it("offers no create button to a person who may only read", async () => {
     const { client } = fakeClient({ "GET /api/v1/accounts": list([account]) });
-    page(client, moderator);
+    page(client, ["Conduit.Accounts.Read"]);
     expect(await screen.findByText("Sample username")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "New account" })).toBeNull();
   });

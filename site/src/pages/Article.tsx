@@ -1,239 +1,264 @@
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { ApiError } from "@eolent/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent, type ReactNode } from "react";
-import { errorMessages, type Article, type Comment, type Profile, type User } from "../api";
-import { FavoriteButton } from "../components/ArticleList";
-import { ErrorList } from "../components/ErrorList";
-import { FollowButton } from "../components/FollowButton";
-import { avatarOf, formatDate } from "../format";
-import { useClient, useSessionState } from "../hooks";
-import { Markdown } from "../markdown";
+import { useNavigate } from "@tanstack/react-router";
+import { api, messagesOf } from "../api/client.ts";
+import type { Article, Comment, Profile } from "../api/client.ts";
+import { A, ArticleMeta, ErrorList, profileHref, toggleFavorite, useAuth } from "../app.tsx";
+import { avatarOf, formatDate } from "../format.ts";
+import { Markdown } from "../markdown.tsx";
 
-function ArticleMeta(props: {
-  readonly article: Article;
-  readonly user: User | null;
-  readonly onError: (messages: string[]) => void;
-  readonly onDeleted: () => void;
-  readonly onFollowed: (profile: Profile) => void;
-}): ReactNode {
-  const { article, user } = props;
-  const client = useClient();
-  const [busy, setBusy] = useState(false);
-  const mine = user !== null && user.username === article.author.username;
-  const remove = async (): Promise<void> => {
-    setBusy(true);
-    try {
-      await client.delete("/articles/{slug}", { path: { slug: article.slug } });
-      props.onDeleted();
-    } catch (error) {
-      props.onError(errorMessages(error));
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="article-meta">
-      <Link to="/profile/$username" params={{ username: article.author.username }}>
-        <img src={avatarOf(article.author.image)} alt="" />
-      </Link>
-      <div className="info">
-        <Link to="/profile/$username" params={{ username: article.author.username }} className="author">
-          {article.author.username}
-        </Link>
-        <span className="date">{formatDate(article.createdAt)}</span>
-      </div>
-      {mine ? (
-        <>
-          <Link to="/editor/$slug" params={{ slug: article.slug }} className="btn btn-sm btn-outline-secondary" activeProps={{}}>
-            <i className="ion-edit"></i> Edit Article
-          </Link>{" "}
-          <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => void remove()}>
-            <i className="ion-trash-a"></i> Delete Article
-          </button>
-        </>
-      ) : (
-        <>
-          <FollowButton profile={article.author} onError={props.onError} onChanged={props.onFollowed} />
-          &nbsp;&nbsp;
-          <FavoriteButton article={article} onError={props.onError}>
-            {(favorited, count) => (
-              <>
-                <i className="ion-heart"></i>&nbsp; {favorited ? "Unfavorite Article" : "Favorite Article"} <span className="counter">({count})</span>
-              </>
-            )}
-          </FavoriteButton>
-        </>
-      )}
-    </div>
-  );
+/** Follows or unfollows; resolves with the changed profile. */
+export async function toggleFollow(profile: Profile): Promise<Profile | undefined> {
+  const path = { username: profile.username };
+  const answer = (profile.following ? await api.delete("/profiles/{username}/follow", { path }) : await api.post("/profiles/{username}/follow", { path })) as { profile?: Profile } | undefined;
+  return answer?.profile;
 }
 
-function CommentCard(props: { readonly comment: Comment; readonly user: User | null; readonly onDelete: (comment: Comment) => void; readonly busy: boolean }): ReactNode {
-  const { comment } = props;
-  return (
-    <div className="card">
-      <div className="card-block">
-        <p className="card-text">{comment.body}</p>
-      </div>
-      <div className="card-footer">
-        <Link to="/profile/$username" params={{ username: comment.author.username }} className="comment-author">
-          <img src={avatarOf(comment.author.image)} className="comment-author-img" alt="" />
-        </Link>
-        &nbsp;
-        <Link to="/profile/$username" params={{ username: comment.author.username }} className="comment-author">
-          {comment.author.username}
-        </Link>
-        <span className="date-posted">{formatDate(comment.createdAt)}</span>
-        {props.user && props.user.username === comment.author.username ? (
-          <span className="mod-options">
-            <i className="ion-trash-a" role="button" aria-label="Delete comment" aria-disabled={props.busy} onClick={() => (props.busy ? undefined : props.onDelete(comment))}></i>
-          </span>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function Comments(props: { readonly slug: string; readonly user: User | null; readonly signedIn: boolean }): ReactNode {
-  const client = useClient();
+function Actions(props: { readonly article: Article; readonly onError: (messages: string[]) => void; readonly onChanged: (article: Article) => void }): ReactNode {
+  const state = useAuth();
+  const navigate = useNavigate();
   const queries = useQueryClient();
-  const here = `/article/${props.slug}`;
-  const [body, setBody] = useState("");
-  const [errors, setErrors] = useState<string[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const key = ["comments", props.slug, props.user?.username ?? null];
+  const article = props.article;
+  const author = article.author;
+  const [pending, setPending] = useState(false);
+  const setArticle = (changed: Article): void => {
+    props.onChanged(changed);
+    void queries.invalidateQueries({ queryKey: ["articles"] });
+  };
+  const signedIn = (): boolean => {
+    if (state.status !== "authenticated") {
+      void navigate({ to: "/login" });
+      return false;
+    }
+    return true;
+  };
+  if (state.user !== null && state.user.username === author.username) {
+    return (
+      <span>
+        <A href={`/editor/${encodeURIComponent(article.slug)}`} className="btn btn-sm btn-outline-secondary">
+          <i className="ion-edit"></i> Edit Article
+        </A>
+        &nbsp;&nbsp;
+        <button
+          type="button"
+          className="btn btn-sm btn-outline-danger"
+          disabled={pending}
+          onClick={() => {
+            setPending(true);
+            api.delete("/articles/{slug}", { path: { slug: article.slug } }).then(
+              () => {
+                queries.removeQueries({ queryKey: ["article", article.slug] });
+                void queries.invalidateQueries({ queryKey: ["articles"] });
+                void queries.invalidateQueries({ queryKey: ["tags"] });
+                void navigate({ to: "/" });
+              },
+              (error: unknown) => {
+                setPending(false);
+                props.onError(messagesOf(error));
+              },
+            );
+          }}
+        >
+          <i className="ion-trash-a"></i> Delete Article
+        </button>
+      </span>
+    );
+  }
+  return (
+    <span>
+      <button
+        type="button"
+        className={`btn btn-sm ${author.following ? "btn-secondary" : "btn-outline-secondary"}`}
+        disabled={pending}
+        onClick={() => {
+          if (!signedIn()) {
+            return;
+          }
+          setPending(true);
+          toggleFollow(author).then(
+            (profile) => {
+              setPending(false);
+              if (profile !== undefined) {
+                setArticle({ ...article, author: profile });
+              }
+            },
+            (error: unknown) => {
+              setPending(false);
+              props.onError(messagesOf(error));
+            },
+          );
+        }}
+      >
+        <i className="ion-plus-round"></i>
+        &nbsp; {author.following ? "Unfollow" : "Follow"} {author.username}
+      </button>
+      &nbsp;&nbsp;
+      <button
+        type="button"
+        className={`btn btn-sm ${article.favorited ? "btn-primary" : "btn-outline-primary"}`}
+        disabled={pending}
+        onClick={() => {
+          if (!signedIn()) {
+            return;
+          }
+          setPending(true);
+          toggleFavorite(article).then(
+            (changed) => {
+              setPending(false);
+              if (changed !== undefined) {
+                setArticle(changed);
+              }
+            },
+            (error: unknown) => {
+              setPending(false);
+              props.onError(messagesOf(error));
+            },
+          );
+        }}
+      >
+        <i className="ion-heart"></i>
+        &nbsp; {article.favorited ? "Unfavorite Article" : "Favorite Article"} <span className="counter">({article.favoritesCount})</span>
+      </button>
+    </span>
+  );
+}
+
+function Comments(props: { readonly slug: string }): ReactNode {
+  const state = useAuth();
+  const queries = useQueryClient();
+  const [text, setText] = useState("");
+  const [errors, setErrors] = useState<string[]>([]);
+  const [pending, setPending] = useState(false);
+  const key = ["comments", props.slug, state.user?.username ?? ""];
   const comments = useQuery({
     queryKey: key,
-    queryFn: async ({ signal }) => {
-      const answer = (await client.get("/articles/{slug}/comments", { path: { slug: props.slug }, signal })) as { comments?: unknown } | undefined;
-      if (!Array.isArray(answer?.comments)) {
-        throw new Error("The comments could not be read.");
-      }
-      return answer.comments as Comment[];
-    },
+    queryFn: async () => ((await api.get("/articles/{slug}/comments", { path: { slug: props.slug } })) as { comments?: Comment[] } | undefined)?.comments ?? [],
   });
-  const post = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
-    setBusy(true);
-    setErrors(null);
-    try {
-      const answer = (await client.post("/articles/{slug}/comments", { path: { slug: props.slug }, body: { comment: { body } } })) as { comment?: Comment } | undefined;
-      const comment = answer?.comment;
-      if (comment) {
-        queries.setQueryData<Comment[]>(key, (current) => [comment, ...(current ?? []).filter((c) => c.id !== comment.id)]);
-      }
-      setBody("");
-    } catch (error) {
-      setErrors(errorMessages(error));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const remove = async (comment: Comment): Promise<void> => {
-    setBusy(true);
-    setErrors(null);
-    try {
-      await client.delete("/articles/{slug}/comments/{id}", { path: { slug: props.slug, id: comment.id } });
-      queries.setQueryData<Comment[]>(key, (current) => (current ?? []).filter((c) => c.id !== comment.id));
-    } catch (error) {
-      setErrors(errorMessages(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const reload = (): Promise<void> => queries.invalidateQueries({ queryKey: ["comments", props.slug] });
   return (
     <div className="row">
       <div className="col-xs-12 col-md-8 offset-md-2">
         <ErrorList messages={errors} />
-        {props.signedIn && props.user ? (
-          <form className="card comment-form" onSubmit={(event) => void post(event)}>
+        {state.status === "authenticated" && state.user !== null ? (
+          <form
+            className="card comment-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setPending(true);
+              setErrors([]);
+              api.post("/articles/{slug}/comments", { path: { slug: props.slug }, body: { comment: { body: text } } }).then(
+                () => {
+                  setPending(false);
+                  setText("");
+                  void reload();
+                },
+                (error: unknown) => {
+                  setPending(false);
+                  setErrors(messagesOf(error));
+                },
+              );
+            }}
+          >
             <div className="card-block">
-              <textarea className="form-control" placeholder="Write a comment..." rows={3} value={body} onChange={(e) => setBody(e.target.value)}></textarea>
+              <textarea className="form-control" name="comment" placeholder="Write a comment..." rows={3} value={text} onChange={(e) => setText(e.target.value)}></textarea>
             </div>
             <div className="card-footer">
-              <img src={avatarOf(props.user.image)} className="comment-author-img" alt="" />
-              <button className="btn btn-sm btn-primary" type="submit" disabled={busy}>
+              <img src={avatarOf(state.user.image)} className="comment-author-img" alt="" />
+              <button className="btn btn-sm btn-primary" type="submit" disabled={pending}>
                 Post Comment
               </button>
             </div>
           </form>
-        ) : (
+        ) : state.status === "unauthenticated" ? (
           <p>
-            {/* with the way back to this article: the navbar's Sign in stays the page's only link to the bare /login */}
-            <Link to="/login" search={{ redirect: here }}>Sign in</Link> or <Link to="/register" search={{ redirect: here }}>sign up</Link> to add comments on this article.
+            <A href={`/login?redirect=${encodeURIComponent(`/article/${props.slug}`)}`}>Sign in</A> or <A href={`/register?redirect=${encodeURIComponent(`/article/${props.slug}`)}`}>sign up</A> to add comments on this article.
           </p>
-        )}
-        {comments.isPending ? (
-          <div>Loading comments...</div>
-        ) : comments.isError ? (
-          <ErrorList messages={["The comments could not be loaded."]} />
-        ) : (
-          comments.data.map((comment) => <CommentCard key={comment.id} comment={comment} user={props.user} busy={busy} onDelete={(c) => void remove(c)} />)
-        )}
+        ) : null}
+        {comments.isError ? <ErrorList messages={messagesOf(comments.error)} /> : null}
+        {(comments.data ?? []).map((comment) => (
+          <div className="card" key={comment.id}>
+            <div className="card-block">
+              <p className="card-text">{comment.body}</p>
+            </div>
+            <div className="card-footer">
+              <A href={profileHref(comment.author.username)} className="comment-author">
+                <img src={avatarOf(comment.author.image)} className="comment-author-img" alt="" />
+              </A>
+              &nbsp;
+              <A href={profileHref(comment.author.username)} className="comment-author">
+                {comment.author.username}
+              </A>
+              <span className="date-posted">{formatDate(comment.createdAt)}</span>
+              {state.user !== null && state.user.username === comment.author.username ? (
+                <span
+                  className="mod-options"
+                  onClick={() => {
+                    setErrors([]);
+                    api.delete("/articles/{slug}/comments/{id}", { path: { slug: props.slug, id: comment.id } }).then(
+                      () => {
+                        // Any 2xx is a success: the comment is gone (no refetch, which could race the deletion).
+                        queries.setQueryData<Comment[]>(key, (old) => (old ?? []).filter((c) => c.id !== comment.id));
+                      },
+                      (error: unknown) => setErrors(messagesOf(error)),
+                    );
+                  }}
+                >
+                  <i className="ion-trash-a" role="button" aria-label="Delete comment"></i>
+                </span>
+              ) : null}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
 }
 
-/** The article page (`/article/:slug`): the article, its body as Markdown (React elements, never HTML), and its comments. */
 export function ArticlePage(props: { readonly slug: string }): ReactNode {
-  const { state, user } = useSessionState();
-  const client = useClient();
+  const state = useAuth();
+  const [errors, setErrors] = useState<string[]>([]);
   const queries = useQueryClient();
-  const navigate = useNavigate();
-  const [errors, setErrors] = useState<string[] | null>(null);
-  const article = useQuery({
-    queryKey: ["article", props.slug, user?.username ?? null],
-    enabled: state !== "loading",
-    queryFn: async ({ signal }) => {
-      const answer = (await client.get("/articles/{slug}", { path: { slug: props.slug }, signal })) as { article?: Article } | undefined;
-      if (!answer?.article || typeof answer.article.title !== "string") {
-        throw new Error("The article could not be read.");
-      }
-      return answer.article;
-    },
+  const key = ["article", props.slug, state.user?.username ?? ""];
+  const onChanged = (changed: Article): void => {
+    queries.setQueryData(key, changed);
+  };
+  const result = useQuery({
+    queryKey: key,
+    queryFn: async () => ((await api.get("/articles/{slug}", { path: { slug: props.slug } })) as { article?: Article } | undefined)?.article ?? null,
   });
-  if (article.isPending || article.isError) {
+  const article = result.data;
+  if (article === undefined || article === null) {
+    const missing = result.error instanceof ApiError && result.error.status === 404;
     return (
       <div className="article-page">
-        <div className="container page">
-          {article.isError ? (
-            <>
-              <ErrorList messages={article.error instanceof Error && article.error.message.startsWith("The article") ? [article.error.message] : errorMessages(article.error)} />
-              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => void article.refetch()}>
-                Try again
-              </button>
-            </>
-          ) : (
-            <p>Loading the article...</p>
-          )}
+        <div className="banner">
+          <div className="container">
+            <h1>{result.isPending ? "Loading article..." : missing ? "Article not found" : "The article could not be loaded"}</h1>
+          </div>
         </div>
+        <div className="container page">{result.isError && !missing ? <ErrorList messages={messagesOf(result.error)} /> : null}</div>
       </div>
     );
   }
-  const data = article.data;
-  const signedIn = state === "authenticated";
-  const deleted = (): void => {
-    void queries.invalidateQueries({ queryKey: ["articles"] });
-    void navigate({ to: "/" });
-  };
-  const followed = (profile: Profile): void => {
-    queries.setQueryData<Article>(["article", props.slug, user?.username ?? null], (current) => (current ? { ...current, author: profile } : current));
-  };
   return (
     <div className="article-page">
       <div className="banner">
         <div className="container">
-          <h1>{data.title}</h1>
-          <ArticleMeta article={data} user={signedIn ? user : null} onError={setErrors} onDeleted={deleted} onFollowed={followed} />
+          <h1>{article.title}</h1>
+          <ArticleMeta article={article}>
+            <Actions article={article} onError={setErrors} onChanged={onChanged} />
+          </ArticleMeta>
         </div>
       </div>
       <div className="container page">
         <ErrorList messages={errors} />
         <div className="row article-content">
           <div className="col-md-12">
-            <Markdown source={data.body} />
+            <Markdown source={article.body} />
             <ul className="tag-list">
-              {data.tagList.map((tag) => (
+              {article.tagList.map((tag) => (
                 <li key={tag} className="tag-default tag-pill tag-outline">
                   {tag}
                 </li>
@@ -243,11 +268,12 @@ export function ArticlePage(props: { readonly slug: string }): ReactNode {
         </div>
         <hr />
         <div className="article-actions">
-          <ArticleMeta article={data} user={signedIn ? user : null} onError={setErrors} onDeleted={deleted} onFollowed={followed} />
+          <ArticleMeta article={article}>
+            <Actions article={article} onError={setErrors} onChanged={onChanged} />
+          </ArticleMeta>
         </div>
-        <Comments slug={props.slug} user={signedIn ? user : null} signedIn={signedIn} />
+        <Comments slug={article.slug} />
       </div>
     </div>
   );
 }
-

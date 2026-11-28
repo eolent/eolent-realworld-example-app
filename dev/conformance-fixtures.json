@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/eolent/eolent/main/conformance/fixtures.schema.json",
+  "fixturesVersion": "0.1",
+  "tenants": {
+    "a": { "id": "01937f6e-3c2a-7b40-9a65-6c0d1e2f3a4b", "slug": "conduit" },
+    "b": { "id": "01937f6e-3c2a-7b40-9a65-6c0d1e2f3a4c", "slug": "conformance-b" }
+  },
+  "principals": {
+    "tenantA": { "tokenEnv": "EOLENT_TOKEN_TENANT_A" },
+    "tenantB": { "tokenEnv": "EOLENT_TOKEN_TENANT_B" },
+    "tenantALimited": { "tokenEnv": "EOLENT_TOKEN_TENANT_A_LIMITED" },
+    "host": { "tokenEnv": "EOLENT_TOKEN_HOST" }
+  },
+  "resource": {
+    "collectionPath": "/api/v1/articles",
+    "createBody": { "title": "conformance article", "description": "made by the conformance suite", "body": "the body" },
+    "updateBody": { "title": "conformance article, changed" },
+    "permission": "Conduit.Articles.Create",
+    "sortProperty": "createdAt"
+  },
+  "deployment": {
+    "fixedTenant": true,
+    "capabilities": ["concurrency", "idempotency", "localization", "audit"],
+    "culture": "cs"
+  }
+}

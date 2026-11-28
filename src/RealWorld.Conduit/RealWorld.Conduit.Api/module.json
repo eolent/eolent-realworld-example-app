@@ -3,8 +3,27 @@
   "name": "conduit",
   "version": "0.1.0-alpha.0",
   "displayName": "Conduit",
-  "description": "Conduit, the RealWorld blogging platform: accounts, follows, articles, tags, comments and favorites. Its native API is under /api/v1; the RealWorld API under /api calls the same use cases.",
+  "description": "The RealWorld (Conduit) domain: accounts, profiles and follows, articles with tags and favorites, and comments. Its native API is under /api/v1; the RealWorld surface under /api calls the same use cases.",
   "permissions": [
+    {
+      "name": "Conduit.Accounts",
+      "displayName": "Accounts"
+    },
+    {
+      "name": "Conduit.Accounts.Read",
+      "displayName": "Read accounts with their e-mail addresses",
+      "parent": "Conduit.Accounts"
+    },
+    {
+      "name": "Conduit.Accounts.Update",
+      "displayName": "Change accounts",
+      "parent": "Conduit.Accounts"
+    },
+    {
+      "name": "Conduit.Accounts.SetModerator",
+      "displayName": "Promote and demote moderators",
+      "parent": "Conduit.Accounts"
+    },
     {
       "name": "Conduit.Articles",
       "displayName": "Articles"
@@ -16,24 +35,22 @@
     },
     {
       "name": "Conduit.Articles.Create",
-      "displayName": "Write articles",
-      "description": "The author is the caller.",
+      "displayName": "Create articles",
       "parent": "Conduit.Articles"
     },
     {
       "name": "Conduit.Articles.Update",
-      "displayName": "Change own articles",
+      "displayName": "Change one's own articles",
       "parent": "Conduit.Articles"
     },
     {
       "name": "Conduit.Articles.Delete",
-      "displayName": "Delete own articles",
+      "displayName": "Delete one's own articles",
       "parent": "Conduit.Articles"
     },
     {
       "name": "Conduit.Articles.Moderate",
-      "displayName": "Moderate articles",
-      "description": "With Conduit.Articles.Delete: delete another's article through the native Delete operation.",
+      "displayName": "Delete anybody's article (with Delete, through the native API)",
       "parent": "Conduit.Articles"
     },
     {
@@ -47,41 +64,18 @@
     },
     {
       "name": "Conduit.Comments.Create",
-      "displayName": "Write comments",
+      "displayName": "Create comments",
       "parent": "Conduit.Comments"
     },
     {
       "name": "Conduit.Comments.Delete",
-      "displayName": "Delete own comments",
+      "displayName": "Delete one's own comments",
       "parent": "Conduit.Comments"
     },
     {
       "name": "Conduit.Comments.Moderate",
-      "displayName": "Moderate comments",
-      "description": "With Conduit.Comments.Delete: delete another's comment.",
+      "displayName": "Delete anybody's comment (with Delete, through the native API)",
       "parent": "Conduit.Comments"
-    },
-    {
-      "name": "Conduit.Accounts",
-      "displayName": "Accounts"
-    },
-    {
-      "name": "Conduit.Accounts.Read",
-      "displayName": "Read accounts",
-      "description": "Moderators only: the only reader of other accounts' e-mail addresses.",
-      "parent": "Conduit.Accounts"
-    },
-    {
-      "name": "Conduit.Accounts.Update",
-      "displayName": "Change accounts",
-      "description": "Moderators only: change another account (never its moderator flag).",
-      "parent": "Conduit.Accounts"
-    },
-    {
-      "name": "Conduit.Accounts.SetModerator",
-      "displayName": "Promote and demote moderators",
-      "description": "Moderators only; the last moderator cannot be demoted.",
-      "parent": "Conduit.Accounts"
     }
   ],
   "entities": [
@@ -91,50 +85,50 @@
       "auditing": true,
       "sensitiveProperties": [
         "passwordHash"
-      ],
-      "description": "A person who writes on Conduit: username, e-mail address, bio, image, the hash of the password and the moderator flag. Made by registration only."
-    },
-    {
-      "name": "Follow",
-      "tenancy": "tenantScoped",
-      "auditing": true,
-      "description": "One account following another (a join table, one row per pair). Written by the profile use cases of the RealWorld surface; no native endpoint."
+      ]
     },
     {
       "name": "Article",
       "tenancy": "tenantScoped",
-      "auditing": true,
-      "description": "An article: slug (made once from the title, unique), author (an account), title, description, body. Its tags are ArticleTag rows; favorites are a query."
-    },
-    {
-      "name": "ArticleTag",
-      "tenancy": "tenantScoped",
-      "auditing": true,
-      "description": "One tag of an article with its position (a join table, one row per pair). Written by the article use cases; no native endpoint."
+      "auditing": true
     },
     {
       "name": "Comment",
       "tenancy": "tenantScoped",
-      "auditing": true,
-      "description": "A comment on an article: its author (an account), the body and a number (the id of the RealWorld API, from a sequence). Written and deleted, never changed; goes with its article."
+      "auditing": true
+    },
+    {
+      "name": "ArticleTag",
+      "description": "The tags of an article, in order (join table, no native endpoint).",
+      "tenancy": "tenantScoped",
+      "auditing": false
     },
     {
       "name": "Favorite",
+      "description": "An account's favorite article (join table, no native endpoint).",
       "tenancy": "tenantScoped",
-      "auditing": true,
-      "description": "One account's favorite of one article (a join table, one row per pair). Written by the article use cases of the RealWorld surface; no native endpoint. Counts are queries."
+      "auditing": false
+    },
+    {
+      "name": "Follow",
+      "description": "An account that follows another (join table, no native endpoint).",
+      "tenancy": "tenantScoped",
+      "auditing": false
     }
   ],
   "errors": [
     {
-      "code": "Conduit.Accounts.UsernameTaken",
+      "code": "Conduit.Accounts.Taken",
       "status": 409,
-      "description": "Another account has this username."
+      "description": "The username or the e-mail address belongs to another account.",
+      "arguments": [
+        "field"
+      ]
     },
     {
-      "code": "Conduit.Accounts.EmailTaken",
-      "status": 409,
-      "description": "Another account has this e-mail address."
+      "code": "Conduit.Accounts.InvalidCredentials",
+      "status": 401,
+      "description": "The e-mail address and the password match no account."
     },
     {
       "code": "Conduit.Accounts.LastModerator",
@@ -147,7 +141,7 @@
       "operationId": "conduitAccountsList",
       "method": "GET",
       "path": "/api/v1/accounts",
-      "description": "The Accounts of the current tenant.",
+      "description": "The Accounts of the current tenant, with their e-mail addresses (each read is audited).",
       "permission": "Conduit.Accounts.Read",
       "tenancy": "tenantScoped",
       "entity": "Account"
@@ -156,7 +150,7 @@
       "operationId": "conduitAccountsGet",
       "method": "GET",
       "path": "/api/v1/accounts/{accountId}",
-      "description": "One Account of the current tenant.",
+      "description": "One Account of the current tenant, with its e-mail address (the read is audited).",
       "permission": "Conduit.Accounts.Read",
       "tenancy": "tenantScoped",
       "entity": "Account"
@@ -165,7 +159,7 @@
       "operationId": "conduitAccountsUpdate",
       "method": "PATCH",
       "path": "/api/v1/accounts/{accountId}",
-      "description": "Change an Account (JSON Merge Patch): username, e-mail address, bio, image and password.",
+      "description": "Change an Account (JSON Merge Patch): username, e-mail, bio and image.",
       "permission": "Conduit.Accounts.Update",
       "tenancy": "tenantScoped",
       "entity": "Account"
@@ -174,7 +168,7 @@
       "operationId": "conduitAccountsSetModerator",
       "method": "POST",
       "path": "/api/v1/accounts/{accountId}/actions/set-moderator",
-      "description": "Promote an account to moderator or demote it; the last moderator cannot be demoted.",
+      "description": "Promote or demote a moderator; the last moderator cannot be demoted (409).",
       "permission": "Conduit.Accounts.SetModerator",
       "tenancy": "tenantScoped",
       "entity": "Account"
@@ -183,7 +177,7 @@
       "operationId": "conduitArticlesList",
       "method": "GET",
       "path": "/api/v1/articles",
-      "description": "The Articles of the current tenant, newest first, without their bodies.",
+      "description": "The Articles of the current tenant.",
       "permission": "Conduit.Articles.Read",
       "tenancy": "tenantScoped",
       "entity": "Article"
@@ -192,7 +186,7 @@
       "operationId": "conduitArticlesCreate",
       "method": "POST",
       "path": "/api/v1/articles",
-      "description": "Write an Article; its author is the caller.",
+      "description": "Create an Article written by the caller.",
       "permission": "Conduit.Articles.Create",
       "tenancy": "tenantScoped",
       "entity": "Article"
@@ -201,7 +195,7 @@
       "operationId": "conduitArticlesDelete",
       "method": "DELETE",
       "path": "/api/v1/articles/{articleId}",
-      "description": "Delete an own Article, or another's with Conduit.Articles.Moderate.",
+      "description": "Delete an Article with its comments and favorites: the caller's own, or anybody's with Conduit.Articles.Moderate.",
       "permission": "Conduit.Articles.Delete",
       "tenancy": "tenantScoped",
       "entity": "Article"
@@ -219,7 +213,7 @@
       "operationId": "conduitArticlesUpdate",
       "method": "PATCH",
       "path": "/api/v1/articles/{articleId}",
-      "description": "Change an own Article (JSON Merge Patch): title, description, body and tags; the slug does not change.",
+      "description": "Change an Article of the caller's own (JSON Merge Patch); the slug does not change.",
       "permission": "Conduit.Articles.Update",
       "tenancy": "tenantScoped",
       "entity": "Article"
@@ -237,7 +231,7 @@
       "operationId": "conduitCommentsCreate",
       "method": "POST",
       "path": "/api/v1/comments",
-      "description": "Write a Comment on an Article; its author is the caller.",
+      "description": "Create a Comment written by the caller on an Article.",
       "permission": "Conduit.Comments.Create",
       "tenancy": "tenantScoped",
       "entity": "Comment"
@@ -246,7 +240,7 @@
       "operationId": "conduitCommentsDelete",
       "method": "DELETE",
       "path": "/api/v1/comments/{commentId}",
-      "description": "Delete an own Comment, or another's with Conduit.Comments.Moderate.",
+      "description": "Delete a Comment: the caller's own, or anybody's with Conduit.Comments.Moderate.",
       "permission": "Conduit.Comments.Delete",
       "tenancy": "tenantScoped",
       "entity": "Comment"

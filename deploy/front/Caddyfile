@@ -1,0 +1,38 @@
+# The public site at SITE_ADDRESS (a domain: Caddy gets the certificate; or :80 for plain http), and the admin on port 8081. Both send /api and /openapi to the host; /health is not routed.
+(common) {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		# Avatars and images in articles are addresses anywhere on the web (https); scripts, styles and API calls are this origin only.
+		Content-Security-Policy "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	}
+	@api path /api/* /openapi/*
+	handle @api {
+		reverse_proxy host:8080
+	}
+	@health path /health /health/*
+	handle @health {
+		respond "Not found" 404
+	}
+}
+
+{$SITE_ADDRESS::80} {
+	import common
+	# A single page application: every other address is its index.html.
+	handle {
+		root * /srv/site
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+:8081 {
+	import common
+	handle {
+		root * /srv/admin
+		try_files {path} /index.html
+		file_server
+	}
+}

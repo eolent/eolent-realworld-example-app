@@ -7,16 +7,11 @@ WORKDIR /ctx
 COPY . .
 RUN mkdir /inputs && find . -type f \( -name '*.csproj' -o -name 'packages.lock.json' -o -name 'Directory.*.props' -o -name 'Directory.*.targets' -o -name 'global.json' -o -name 'nuget.config' -o -path './.nuget-feed/*' \) -exec cp --parents {} /inputs \;
 
-# A folder of .nupkg files for the packages that nuget.org does not have yet (the Eolent packages before they are published). Empty here; compose passes a folder as the named build context
-# `nuget-feed` (NUGET_FEED in deploy/.env, which deploy/check.sh fills from the local NuGet cache), and `docker build --build-context nuget-feed=<folder> .` does the same by hand.
-FROM scratch AS nuget-feed
-
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 # Lock files are committed (`dotnet restore` writes them) and the restore holds to them. When the Eolent packages are not published yet, nuget.config names a feed folder inside this folder (.nuget-feed).
 COPY --from=inputs /inputs ./
-COPY --from=nuget-feed / /nuget-feed/
-RUN dotnet restore src/RealWorld.Host -p:RestoreLockedMode=true --source /nuget-feed --source https://api.nuget.org/v3/index.json
+RUN dotnet restore src/RealWorld.Host -p:RestoreLockedMode=true
 COPY . .
 RUN dotnet publish src/RealWorld.Host -c Release -o /out --no-restore
 

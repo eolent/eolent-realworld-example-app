@@ -1,56 +1,87 @@
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { ApiError } from "@eolent/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
-import { errorMessages, type Profile } from "../api";
-import { ArticleList } from "../components/ArticleList";
-import { ErrorList } from "../components/ErrorList";
-import { FollowButton } from "../components/FollowButton";
-import { avatarOf } from "../format";
-import { useClient, useSessionState } from "../hooks";
+import { useNavigate } from "@tanstack/react-router";
+import { api, messagesOf } from "../api/client.ts";
+import type { Profile } from "../api/client.ts";
+import { A, ArticleList, ErrorList, profileHref, useAuth } from "../app.tsx";
+import { avatarOf, textOf } from "../format.ts";
+import { toggleFollow } from "./article.tsx";
 
-/** The profile page (`/profile/:username`, `/profile/:username/favorites`): who the person is, and their articles or the articles they favorited. */
+/** A profile (/profile/:username) with its articles, or the articles it favorited (/profile/:username/favorites). */
 export function ProfilePage(props: { readonly username: string; readonly favorites: boolean; readonly page: number }): ReactNode {
-  const { state, user } = useSessionState();
-  const client = useClient();
+  const state = useAuth();
+  const navigate = useNavigate();
   const queries = useQueryClient();
-  const [errors, setErrors] = useState<string[] | null>(null);
-  const key = ["profile", props.username, user?.username ?? null];
-  const profile = useQuery({
+  const [errors, setErrors] = useState<string[]>([]);
+  const [pending, setPending] = useState(false);
+  const key = ["profile", props.username, state.user?.username ?? ""];
+  const result = useQuery({
     queryKey: key,
-    enabled: state !== "loading",
-    queryFn: async ({ signal }) => {
-      const answer = (await client.get("/profiles/{username}", { path: { username: props.username }, signal })) as { profile?: Profile } | undefined;
-      if (!answer?.profile || typeof answer.profile.username !== "string") {
-        throw new Error("The profile could not be read.");
-      }
-      return answer.profile;
-    },
+    queryFn: async () => ((await api.get("/profiles/{username}", { path: { username: props.username } })) as { profile?: Profile } | undefined)?.profile ?? null,
   });
-  const mine = state === "authenticated" && user?.username === props.username;
+  const profile = result.data;
+  const own = state.user !== null && profile !== undefined && profile !== null && state.user.username === profile.username;
+  const base = profileHref(props.username) + (props.favorites ? "/favorites" : "");
+  if (profile === undefined || profile === null) {
+    // Loading or failed: the page, without the user's block (it has nobody to show).
+    const missing = result.error instanceof ApiError && result.error.status === 404;
+    return (
+      <div className="profile-page">
+        <div className="container page">
+          {result.isPending ? <p>Loading profile...</p> : <ErrorList messages={missing ? [`The profile ${props.username} does not exist.`] : messagesOf(result.error)} />}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="profile-page">
-      {/* .user-info only around a loaded profile: after a failure the page shows its message in a plain banner (the suite expects exactly one of .profile-page and .user-info then). */}
-      <div className={profile.isSuccess ? "user-info" : "user-info-status"}>
+      <div className="user-info">
         <div className="container">
           <div className="row">
             <div className="col-xs-12 col-md-10 offset-md-1">
-              {profile.isPending ? (
-                <p>Loading the profile...</p>
-              ) : profile.isError ? (
-                <ErrorList messages={profile.error instanceof Error && profile.error.message.startsWith("The profile") ? [profile.error.message] : errorMessages(profile.error)} />
-              ) : (
+              {(
                 <>
-                  <img src={avatarOf(profile.data.image)} className="user-img" alt="" />
-                  <h4>{profile.data.username}</h4>
-                  <p>{profile.data.bio ?? ""}</p>
+                  <img src={avatarOf(profile.image)} className="user-img" alt={profile.username} />
+                  <h4>{profile.username}</h4>
+                  <p>{textOf(profile.bio)}</p>
                   <ErrorList messages={errors} />
-                  {mine ? (
-                    <Link to="/settings" className="btn btn-sm btn-outline-secondary action-btn" activeProps={{}}>
+                  {own ? (
+                    <A href="/settings" className="btn btn-sm btn-outline-secondary action-btn">
                       <i className="ion-gear-a"></i>
                       &nbsp; Edit Profile Settings
-                    </Link>
+                    </A>
                   ) : (
-                    <FollowButton profile={profile.data} onError={setErrors} onChanged={(next) => queries.setQueryData(key, next)} />
+                    <button
+                      type="button"
+                      className={`btn btn-sm action-btn ${profile.following ? "btn-secondary" : "btn-outline-secondary"}`}
+                      disabled={pending}
+                      onClick={() => {
+                        if (state.status !== "authenticated") {
+                          void navigate({ to: "/login" });
+                          return;
+                        }
+                        setPending(true);
+                        setErrors([]);
+                        toggleFollow(profile).then(
+                          (changed) => {
+                            setPending(false);
+                            if (changed !== undefined) {
+                              queries.setQueryData(key, changed);
+                              void queries.invalidateQueries({ queryKey: ["articles"] });
+                            }
+                          },
+                          (error: unknown) => {
+                            setPending(false);
+                            setErrors(messagesOf(error));
+                          },
+                        );
+                      }}
+                    >
+                      <i className="ion-plus-round"></i>
+                      &nbsp; {profile.following ? "Unfollow" : "Follow"} {profile.username}
+                    </button>
                   )}
                 </>
               )}
@@ -64,18 +95,25 @@ export function ProfilePage(props: { readonly username: string; readonly favorit
             <div className="articles-toggle">
               <ul className="nav nav-pills outline-active">
                 <li className="nav-item">
-                  <Link className={props.favorites ? "nav-link" : "nav-link active"} activeProps={{}} to="/profile/$username" params={{ username: props.username }}>
+                  <A href={profileHref(props.username)} className={props.favorites ? "nav-link" : "nav-link active"}>
                     My Articles
-                  </Link>
+                  </A>
                 </li>
                 <li className="nav-item">
-                  <Link className={props.favorites ? "nav-link active" : "nav-link"} activeProps={{}} to="/profile/$username/favorites" params={{ username: props.username }}>
+                  <A href={`${profileHref(props.username)}/favorites`} className={props.favorites ? "nav-link active" : "nav-link"}>
                     Favorited Articles
-                  </Link>
+                  </A>
                 </li>
               </ul>
             </div>
-            <ArticleList filter={props.favorites ? { favorited: props.username } : { author: props.username }} page={props.page} />
+            {(
+              <ArticleList
+                key={base}
+                list={props.favorites ? { kind: "favorited", value: props.username } : { kind: "author", value: props.username }}
+                page={props.page}
+                hrefOf={(page) => (page <= 1 ? base : `${base}?page=${page}`)}
+              />
+            )}
           </div>
         </div>
       </div>

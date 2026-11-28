@@ -1,4 +1,4 @@
-# SITE_ADDRESS is a domain (Caddy then gets and renews a certificate) or `:80` (plain http, for a test). The admin signs in with RealWorld's own login on this origin, so the policy allows only the origin itself.
+# SITE_ADDRESS is a domain (Caddy then gets and renews a certificate) or `:80` (plain http, for a test).
 {$SITE_ADDRESS:localhost} {
 	encode zstd gzip
 
@@ -20,7 +20,7 @@
 		respond "Not found" 404
 	}
 
-	# The web project is a single page application: every other address is its index.html (a record's address, /callback of the sign-in).
+	# The web project is a single page application: every other address is its index.html (a record's address).
 	handle {
 		root * /srv
 		try_files {path} /index.html

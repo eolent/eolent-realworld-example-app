@@ -16,23 +16,23 @@ import {
   useT,
 } from "@eolent/shell";
 import type { NavigateOptions, Translator } from "@eolent/shell";
-import { Alert, AlertDescription, AlertTitle, Button, Card, CardContent, CardHeader, CardTitle, FormField, Input, Spinner, applyTheme } from "@eolent/ui";
+import { Alert, AlertDescription, AlertTitle, Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Spinner, applyTheme } from "@eolent/ui";
 import { createAppClient } from "./client.ts";
 import type { AppClient } from "./client.ts";
 import { AppClientProvider } from "./client-context.tsx";
 import { catalog, registry } from "./modules/index.ts";
-import { LoginRefused, createConduitSession } from "./session.ts";
-import { signInMessages, signInMessagesCs } from "./sign-in.messages.ts";
+import { createPasswordSession } from "./session.ts";
 
 const title = "RealWorld";
 
-// The sign-in is RealWorld's own login (POST /api/users/login): the host issues its own tokens and has no identity provider. The token lives in sessionStorage; keep injected script out of the page.
-const session = createConduitSession();
+// The admin signs in with the account of a moderator (or a member) through POST /api/users/login of the RealWorld surface: the host issues its own tokens, there is no identity provider.
+// The token lives in sessionStorage: any script that runs in the page can read it, so keep injected script out (a Content-Security-Policy is the usual defence).
+const session = createPasswordSession({ baseUrl: "" });
 
-// The ended-session notice and the handling of a refused token need these two members of the session.
+// The ended-session notice and the handling of a refused token need these two members of the kit's session; an older @eolent/core has neither, and the application must not run without them silently.
 function required<T>(member: T | undefined, name: string): T {
   if (member === undefined) {
-    throw new Error(`The session has no ${name}.`);
+    throw new Error(`The @eolent/core in use is too old for this application (no ${name}): update the @eolent packages.`);
   }
   return member;
 }
@@ -75,8 +75,8 @@ function SignIn(props: { readonly problem: Problem | undefined; readonly ended: 
   const t = useT();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [failure, setFailure] = useState<string | undefined>();
   const [pending, setPending] = useState(false);
-  const [refused, setRefused] = useState<string | undefined>();
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-4 p-8">
       <Card>
@@ -91,36 +91,32 @@ function SignIn(props: { readonly problem: Problem | undefined; readonly ended: 
             </Alert>
           ) : null}
           <form
-            noValidate
             className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               setPending(true);
-              setRefused(undefined);
-              // The page stays where it was: the shell opens it once the access is loaded.
-              session.login(email, password).then(
+              setFailure(undefined);
+              session.logIn(email, password).then(
                 () => {
                   setPending(false);
                 },
                 (error: unknown) => {
                   setPending(false);
-                  setRefused(error instanceof LoginRefused && error.status === 401 ? t("realworld.signIn.refused") : t("realworld.signIn.failed"));
+                  setFailure(error instanceof Error ? error.message : String(error));
                 },
               );
             }}
           >
-            <FormField htmlFor="sign-in-email" label={t("realworld.signIn.email")} required>
-              <Input id="sign-in-email" type="email" autoComplete="username" required value={email} onChange={(e) => { setEmail(e.target.value); }} />
-            </FormField>
-            <FormField htmlFor="sign-in-password" label={t("realworld.signIn.password")} required>
-              <Input id="sign-in-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => { setPassword(e.target.value); }} />
-            </FormField>
-            {refused === undefined ? null : (
-              <Alert variant="destructive" role="alert">
-                <AlertDescription>{refused}</AlertDescription>
+            <Label htmlFor="sign-in-email">E-mail</Label>
+            <Input id="sign-in-email" type="email" autoComplete="username" value={email} onChange={(e) => { setEmail(e.target.value); }} />
+            <Label htmlFor="sign-in-password">Password</Label>
+            <Input id="sign-in-password" type="password" autoComplete="current-password" value={password} onChange={(e) => { setPassword(e.target.value); }} />
+            {failure === undefined ? null : (
+              <Alert>
+                <AlertTitle>{failure}</AlertTitle>
               </Alert>
             )}
-            <Button type="submit" disabled={pending || email.trim() === "" || password === ""}>
+            <Button type="submit" disabled={pending}>
               {t("shell.session.signIn")}
             </Button>
           </form>
@@ -153,7 +149,7 @@ export function App(): ReactNode {
 
   // The texts: the backend's localization resources, over the texts of the modules.
   const fallback = useMemo(
-    () => ({ ...shellMessages, ...signInMessages, ...(culture === "cs" ? { ...shellMessagesCs, ...signInMessagesCs } : {}), ...catalog.forCulture(culture) }),
+    () => ({ ...shellMessages, ...(culture === "cs" ? shellMessagesCs : {}), ...catalog.forCulture(culture) }),
     [culture],
   );
   useEffect(() => {
@@ -175,28 +171,28 @@ export function App(): ReactNode {
     };
   }, [culture, fallback]);
 
-  // Start from the stored session (a reload keeps it; a new tab signs in again).
+  // Read the stored user (a token that expired ends the session).
   useEffect(() => {
     let current = true;
-    void session.getToken().then(() => {
+    const start = async (): Promise<void> => {
+      await session.getToken();
       if (current) {
         setPhase({ kind: "loading" });
       }
-    });
+    };
+    void start();
     return () => {
       current = false;
     };
   }, []);
 
-  // A login on the sign-in page: load what the person may do.
-  useEffect(() => {
-    if (phase.kind === "signedOut" && user !== undefined) {
-      setPhase({ kind: "loading" });
-    }
-  }, [phase, user]);
-
   // Signed in: the host says what the person may do (GET /api/v1/me/access).
   useEffect(() => {
+    if (phase.kind === "signedOut" && user !== undefined) {
+      // Signed in from the form: load the access.
+      setPhase({ kind: "loading" });
+      return;
+    }
     if (phase.kind !== "loading" && phase.kind !== "ready") {
       return;
     }

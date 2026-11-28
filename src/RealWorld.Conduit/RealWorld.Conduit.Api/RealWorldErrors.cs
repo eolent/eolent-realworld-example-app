@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -12,198 +13,216 @@ using RealWorld.Conduit.Application;
 namespace RealWorld.Conduit.Api;
 
 /// <summary>
-/// The error format of the RealWorld surface: every error under <c>/api/</c> but not <c>/api/v1/</c> is an object with the one key <c>errors</c>, field to messages. The native API keeps
-/// <c>application/problem+json</c>. Validation is 422 (<c>can't be blank</c>, <c>is invalid</c>), a taken username or address 409 (<c>has already been taken</c>), no caller 401 (<c>token: is missing</c>),
-/// 403 and 404 name the resource (<c>forbidden</c>, <c>not found</c>).
+/// The error branch of the RealWorld surface: every error of a request under <c>/api</c> but not <c>/api/v1</c> is answered as <c>{"errors":{"field":["message"]}}</c> (validation 422, a taken name 409,
+/// no token 401, 403 and 404 with the resource). It must sit before <c>UseEolentAuthenticationCheck</c> so that it sees the 401 of that check, and it buffers the response so that it also sees the empty
+/// 401, 403, 404 and 405 of the framework and any problem details written further in. <c>/api/v1</c> keeps <c>application/problem+json</c>.
 /// </summary>
-public static class RealWorldErrors
+public static partial class RealWorldErrors
 {
-    private const string ResourceKey = "RealWorld.Conduit.Resource";
+    /// <summary>Whether a path belongs to the RealWorld surface: <c>/api</c> or below, except <c>/api/v1</c>.</summary>
+    public static bool IsSurface(PathString path)
+        => path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) && !path.StartsWithSegments("/api/v1", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Adds the branch for the surface. Call it after <c>UseEolentProblemDetails</c> and <c>UseRouting</c> and <b>before</b> <c>UseEolentAuthenticationCheck</c>: it must see the 401 that the authentication
-    /// check throws and the empty 401, 403, 404 and 405 of the framework, and answer them before the problem-details middleware would.
-    /// </summary>
-    public static IApplicationBuilder UseConduitRealWorldErrors(this IApplicationBuilder app)
+    /// <summary>Adds the branch. Call it after <c>UseEolentProblemDetails</c> and before <c>UseRouting</c> and <c>UseEolentAuthenticationCheck</c>.</summary>
+    public static IApplicationBuilder UseRealWorldErrors(this IApplicationBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        return app.UseWhen(IsSurface, static branch => branch.UseMiddleware<RealWorldErrorMiddleware>());
+        return app.UseWhen(static context => IsSurface(context.Request.Path), static branch => branch.Use(HandleAsync));
     }
 
-    /// <summary>
-    /// Names the resource that a 403, 404 or 409 of this request is about, where the path alone cannot tell: <c>/api/articles/{slug}/comments/{id}</c> is about the article until the slug is found and about the
-    /// comment afterwards. Without it the resource comes from the path (<see cref="ResourceOf(PathString)"/>).
-    /// </summary>
-    public static void SetResource(HttpContext context, string resource)
+    private static async Task HandleAsync(HttpContext context, RequestDelegate next)
     {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentException.ThrowIfNullOrEmpty(resource);
-        context.Items[ResourceKey] = resource;
-    }
-
-    /// <summary>The resource of a request: the one <see cref="SetResource"/> named, or the one its path names (<see cref="ResourceOf(PathString)"/>).</summary>
-    public static string ResourceOf(HttpContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return context.Items.TryGetValue(ResourceKey, out var named) && named is string resource ? resource : ResourceOf(context.Request.Path);
-    }
-
-    /// <summary>Whether the request is one of the surface: under <c>/api</c>, not under <c>/api/v1</c>.</summary>
-    public static bool IsSurface(HttpContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) && !context.Request.Path.StartsWithSegments("/api/v1", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>The status and the <c>errors</c> object of an exception of the application.</summary>
-    public static (int Status, Dictionary<string, string[]> Errors) Map(EolentException exception, PathString path) => Map(exception, ResourceOf(path));
-
-    /// <summary>The status and the <c>errors</c> object of an exception of the application about <paramref name="resource"/>.</summary>
-    public static (int Status, Dictionary<string, string[]> Errors) Map(EolentException exception, string resource)
-    {
-        ArgumentNullException.ThrowIfNull(exception);
-        if (exception is EolentValidationException validation)
-        {
-            var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-            foreach (var item in validation.Items)
-            {
-                var field = FieldOf(item);
-                var message = item.Code.EndsWith(".Required", StringComparison.Ordinal) ? "can't be blank" : "is invalid";
-                errors[field] = errors.TryGetValue(field, out var earlier) ? [.. earlier, message] : [message];
-            }
-
-            return (StatusCodes.Status422UnprocessableEntity, errors.Count == 0 ? One("body", "is invalid") : errors);
-        }
-
-        return exception.Code switch
-        {
-            AccountService.UsernameTaken => (StatusCodes.Status409Conflict, One("username", "has already been taken")),
-            AccountService.EmailTaken => (StatusCodes.Status409Conflict, One("email", "has already been taken")),
-            _ => ForStatus(exception.Status, resource),
-        };
-    }
-
-    /// <summary>The <c>errors</c> object of a status that carries no more than the status.</summary>
-    public static (int Status, Dictionary<string, string[]> Errors) ForStatus(int status, PathString path) => ForStatus(status, ResourceOf(path));
-
-    /// <summary>The <c>errors</c> object of a status about <paramref name="resource"/>.</summary>
-    public static (int Status, Dictionary<string, string[]> Errors) ForStatus(int status, string resource) => status switch
-    {
-        StatusCodes.Status401Unauthorized => (status, One("token", "is missing")),
-        StatusCodes.Status403Forbidden => (status, One(resource, "forbidden")),
-        StatusCodes.Status404NotFound => (status, One(resource, "not found")),
-        StatusCodes.Status405MethodNotAllowed => (status, One("method", "is not allowed")),
-        StatusCodes.Status409Conflict or StatusCodes.Status412PreconditionFailed => (StatusCodes.Status409Conflict, One(resource, "was changed by another request")),
-        StatusCodes.Status503ServiceUnavailable => (status, One("server", "is busy, try again")),
-        >= 500 => (status, One("server", "could not handle the request")),
-        _ => (status, One("request", "is invalid")),
-    };
-
-    /// <summary>The resource a path names, singular: <c>/api/articles/x/comments</c> is a comment, <c>/api/profiles/x</c> a profile, <c>/api/user</c> a user.</summary>
-    public static string ResourceOf(PathString path)
-    {
-        var segments = (path.Value ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries).Skip(1).Where(static s => s is "users" or "user" or "profiles" or "articles" or "comments" or "tags" or "favorite" or "follow").ToList();
-        return segments.Count == 0 ? "resource" : segments[^1] switch
-        {
-            "users" or "user" => "user",
-            "profiles" or "follow" => "profile",
-            "articles" or "favorite" => "article",
-            "comments" => "comment",
-            "tags" => "tag",
-            var other => other,
-        };
-    }
-
-    private static Dictionary<string, string[]> One(string field, string message) => new(StringComparer.Ordinal) { [field] = [message] };
-
-    // /user/email and /email are both the field email: the surface wraps its bodies in {"user": ...}, and the rules name the field itself.
-    private static string FieldOf(ValidationItem item)
-    {
-        if (item.BodyPath is { Length: > 1 } pointer)
-        {
-            var last = pointer.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
-            if (!string.IsNullOrEmpty(last))
-            {
-                return last;
-            }
-        }
-
-        return string.IsNullOrEmpty(item.Parameter) ? "body" : item.Parameter;
-    }
-}
-
-/// <summary>The middleware of the branch of <see cref="RealWorldErrors.UseConduitRealWorldErrors"/>.</summary>
-internal sealed partial class RealWorldErrorMiddleware
-{
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private readonly RequestDelegate _next;
-    private readonly ILogger<RealWorldErrorMiddleware> _logger;
-
-    public RealWorldErrorMiddleware(RequestDelegate next, ILogger<RealWorldErrorMiddleware> logger)
-    {
-        _next = next;
-        _logger = logger;
-    }
-
-    public async Task InvokeAsync(HttpContext context)
-    {
+        var original = context.Response.Body;
+        using var buffer = new MemoryStream();
+        context.Response.Body = buffer;
         try
         {
-            await _next(context).ConfigureAwait(false);
+            await next(context).ConfigureAwait(false);
         }
-        catch (EolentException exception) when (!context.Response.HasStarted)
+        catch (Exception exception) when (!context.RequestAborted.IsCancellationRequested)
         {
-            var (status, errors) = RealWorldErrors.Map(exception, RealWorldErrors.ResourceOf(context));
-            if (status >= 500)
-            {
-                LogFailure(_logger, exception.Code, exception);
-            }
+            context.Response.Body = original;
+            await WriteAsync(context, FromException(context, exception)).ConfigureAwait(false);
+            return;
+        }
+        finally
+        {
+            context.Response.Body = original;
+        }
 
-            await WriteAsync(context, status, errors, exception.Status == StatusCodes.Status503ServiceUnavailable).ConfigureAwait(false);
-            return;
-        }
-        catch (Exception exception) when (!context.Response.HasStarted && IsUnreadableBody(exception))
+        if (context.Response.StatusCode >= 400 && !IsSurfaceBody(context))
         {
-            await WriteAsync(context, StatusCodes.Status422UnprocessableEntity, new Dictionary<string, string[]> { ["body"] = ["is invalid"] }, false).ConfigureAwait(false);
-            return;
-        }
-#pragma warning disable CA1031 // Every error of the surface is answered in its format; the exception goes to the log.
-        catch (Exception exception) when (!context.Response.HasStarted && exception is not OperationCanceledException)
-#pragma warning restore CA1031
-        {
-            LogFailure(_logger, "Internal", exception);
-            var (status, errors) = RealWorldErrors.ForStatus(StatusCodes.Status500InternalServerError, RealWorldErrors.ResourceOf(context));
-            await WriteAsync(context, status, errors, false).ConfigureAwait(false);
+            buffer.Position = 0;
+            await WriteAsync(context, FromResponse(context, buffer)).ConfigureAwait(false);
             return;
         }
 
-        // The framework's own empty answers: no endpoint (404), another method (405), and a 401 or 403 that nothing wrote a body for.
-        var response = context.Response;
-        if (!response.HasStarted && response.StatusCode >= 400 && response.ContentLength is null && string.IsNullOrEmpty(response.ContentType))
-        {
-            var (status, errors) = RealWorldErrors.ForStatus(response.StatusCode, RealWorldErrors.ResourceOf(context));
-            await WriteAsync(context, status, errors, false).ConfigureAwait(false);
-        }
+        buffer.Position = 0;
+        await buffer.CopyToAsync(original, context.RequestAborted).ConfigureAwait(false);
     }
 
-    private static bool IsUnreadableBody(Exception exception) => exception is JsonException or BadHttpRequestException || exception.InnerException is JsonException;
+    private static bool IsSurfaceBody(HttpContext context) => context.Items.ContainsKey(typeof(RealWorldErrors));
 
-    private static async Task WriteAsync(HttpContext context, int status, Dictionary<string, string[]> errors, bool retryAfter)
+    private static (int Status, Dictionary<string, string[]> Errors) FromException(HttpContext context, Exception exception)
     {
-        var response = context.Response;
-        response.Clear();
-        response.StatusCode = status;
-        response.Headers.CacheControl = "no-store";
-        if (retryAfter)
+        switch (exception)
         {
-            response.Headers.RetryAfter = "2";
-        }
+            case SurfaceException surface:
+                return (surface.Status, One(surface.Field, surface.Text));
+            case EolentValidationException validation:
+                return (StatusCodes.Status422UnprocessableEntity, Validation(validation.Items));
+            case EolentException { Code: ConduitErrors.TakenCode } taken:
+                return (StatusCodes.Status409Conflict, One(taken.Arguments.TryGetValue("field", out var field) ? field?.ToString() ?? "username" : "username", "has already been taken"));
+            case EolentException { Code: ConduitErrors.InvalidCredentialsCode }:
+                return (StatusCodes.Status401Unauthorized, One("credentials", "invalid"));
+            case EolentException eolent:
+                if (eolent is EolentUnavailableException)
+                {
+                    context.Response.Headers.RetryAfter = "1";
+                }
 
-        await response.WriteAsJsonAsync(new ErrorBody(errors), Json, "application/json; charset=utf-8", context.RequestAborted).ConfigureAwait(false);
+                return ByStatus(context, eolent.Status, eolent.Code);
+            case BadHttpRequestException bad:
+                return (bad.StatusCode is >= 400 and < 500 and not 413 ? StatusCodes.Status422UnprocessableEntity : bad.StatusCode, One("body", "is invalid"));
+            case JsonException:
+                return (StatusCodes.Status422UnprocessableEntity, One("body", "is invalid"));
+            default:
+                var logger = context.RequestServices.GetService(typeof(ILoggerFactory)) is ILoggerFactory factory ? factory.CreateLogger(typeof(RealWorldErrors)) : null;
+                if (logger is not null)
+                {
+                    LogUnexpected(logger, exception, context.TraceIdentifier);
+                }
+
+                return (StatusCodes.Status500InternalServerError, One("server", "internal error"));
+        }
     }
 
-    [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "A request of the RealWorld API failed ({Code}).")]
-    private static partial void LogFailure(ILogger logger, string code, Exception exception);
+    private static (int Status, Dictionary<string, string[]> Errors) FromResponse(HttpContext context, MemoryStream body)
+    {
+        string? code = null;
+        var items = new List<(string Field, string Text)>();
+        if (body.Length > 0 && (context.Response.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) ?? false))
+        {
+            try
+            {
+                using var problem = JsonDocument.Parse(body);
+                if (problem.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    code = problem.RootElement.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+                    if (problem.RootElement.TryGetProperty("errors", out var list) && list.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in list.EnumerateArray())
+                        {
+                            var pointer = item.TryGetProperty("pointer", out var p) ? p.GetString() : item.TryGetProperty("parameter", out var q) ? q.GetString() : null;
+                            var itemCode = item.TryGetProperty("code", out var ic) ? ic.GetString() : null;
+                            items.Add((Field(pointer), Message(itemCode)));
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Not a problem document: the status alone decides.
+            }
+        }
 
-    private sealed record ErrorBody(Dictionary<string, string[]> Errors);
+        var status = context.Response.StatusCode;
+        if (code == "Eolent.Validation" || items.Count > 0)
+        {
+            return (StatusCodes.Status422UnprocessableEntity, items.Count == 0 ? One("body", "is invalid") : items.GroupBy(static i => i.Field).ToDictionary(static g => g.Key, static g => g.Select(static i => i.Text).Distinct().ToArray()));
+        }
+
+        return ByStatus(context, status, code);
+    }
+
+    private static (int Status, Dictionary<string, string[]> Errors) ByStatus(HttpContext context, int status, string? code) => status switch
+    {
+        StatusCodes.Status401Unauthorized => (status, One("token", context.Request.Headers.Authorization.Count == 0 ? "is missing" : "is invalid")),
+        StatusCodes.Status403Forbidden => (status, One(Resource(context), "forbidden")),
+        StatusCodes.Status404NotFound => (status, One(Resource(context), "not found")),
+        StatusCodes.Status405MethodNotAllowed => (status, One("method", "is not allowed")),
+        StatusCodes.Status409Conflict => (status, One(Resource(context), "has changed, try again")),
+        StatusCodes.Status412PreconditionFailed => (StatusCodes.Status409Conflict, One(Resource(context), "has changed, try again")),
+        StatusCodes.Status413PayloadTooLarge => (status, One("body", "is too large")),
+        StatusCodes.Status415UnsupportedMediaType => (StatusCodes.Status422UnprocessableEntity, One("body", "is invalid")),
+        StatusCodes.Status503ServiceUnavailable => (status, One("server", "is busy, try again")),
+        >= 400 and < 500 => (StatusCodes.Status422UnprocessableEntity, One(code == "Eolent.TenantRequired" ? "tenant" : "body", "is invalid")),
+        _ => (StatusCodes.Status500InternalServerError, One("server", "internal error")),
+    };
+
+    private static Dictionary<string, string[]> Validation(IReadOnlyList<ValidationItem> items)
+        => items.GroupBy(static i => Field(i.BodyPath ?? i.Parameter)).ToDictionary(static g => g.Key, static g => g.Select(static i => Message(i.Code)).Distinct().ToArray());
+
+    private static string Field(string? pointer)
+    {
+        var name = (pointer ?? string.Empty).TrimStart('/').Split('/')[0];
+        return name.Length == 0 ? "body" : name;
+    }
+
+    private static string Message(string? code) => code switch
+    {
+        "Eolent.Validation.Required" => "can't be blank",
+        _ when code is not null && code.EndsWith(".NotEmpty", StringComparison.Ordinal) => "can't be blank",
+        _ => "is invalid",
+    };
+
+    private static string Resource(HttpContext context)
+    {
+        if (context.GetEndpoint()?.Metadata.GetMetadata<SurfaceResourceAttribute>() is { } declared)
+        {
+            return declared.Name;
+        }
+
+        var segments = context.Request.Path.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        return segments.Length switch
+        {
+            >= 4 when segments[1] == "articles" && segments[3] == "comments" => "comment",
+            >= 2 => segments[1] switch
+            {
+                "articles" => "article",
+                "profiles" => "profile",
+                "user" or "users" => "user",
+                "tags" => "tag",
+                _ => "resource",
+            },
+            _ => "resource",
+        };
+    }
+
+    private static Dictionary<string, string[]> One(string field, string text) => new(StringComparer.Ordinal) { [field] = [text] };
+
+    private static async Task WriteAsync(HttpContext context, (int Status, Dictionary<string, string[]> Errors) error)
+    {
+        if (context.Response.HasStarted)
+        {
+            return;
+        }
+
+        var allow = context.Response.Headers.Allow;
+        var retry = context.Response.Headers.RetryAfter;
+        var authenticate = context.Response.Headers.WWWAuthenticate;
+        context.Response.Clear();
+        if (error.Status == StatusCodes.Status405MethodNotAllowed && allow.Count > 0)
+        {
+            context.Response.Headers.Allow = allow;
+        }
+
+        if (error.Status == StatusCodes.Status503ServiceUnavailable)
+        {
+            context.Response.Headers.RetryAfter = retry.Count > 0 ? retry : "1";
+        }
+
+        if (error.Status == StatusCodes.Status401Unauthorized)
+        {
+            context.Response.Headers.WWWAuthenticate = authenticate.Count > 0 ? authenticate : "Token";
+        }
+
+        context.Items[typeof(RealWorldErrors)] = true;
+        context.Response.StatusCode = error.Status;
+        context.Response.Headers.CacheControl = "no-store";
+        await context.Response.WriteAsJsonAsync(new { errors = error.Errors }, context.RequestAborted).ConfigureAwait(false);
+    }
+
+    [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "An unexpected error on the RealWorld surface (trace {TraceIdentifier}).")]
+    private static partial void LogUnexpected(ILogger logger, Exception exception, string traceIdentifier);
 }

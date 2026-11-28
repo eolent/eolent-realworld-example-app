@@ -1,123 +1,92 @@
-// The sign-in of the admin: an AuthSession (the kit's contract) over RealWorld's own login, POST /api/users/login. The host issues its own tokens (HS256, a day); there is no identity provider and no
-// redirect, so `signIn` and `completeSignIn` do nothing and the sign-in page calls `login(email, password)`. The token lives in sessionStorage, as the kit's OIDC session keeps its tokens: any script that runs in
-// the page can read it, so keep injected script out. The session does not renew: when the token expires the person sees "Your session has ended" and signs in again.
+// The sign-in of the admin: an AuthSession (the kit's interface, the only thing the rest of the application knows about authentication) that signs in through the RealWorld surface,
+// POST /api/users/login, and keeps the host's token in sessionStorage. The host issues the token itself (there is no identity provider), so there is no redirect and no renewal:
+// when the token expires or the host refuses it, the session has ended and the person signs in again.
 import type { AuthSession, AuthUser } from "@eolent/core";
 
-/** The session of the admin: the kit's AuthSession and the password login that fills it. */
-export interface ConduitSession extends AuthSession {
-  /** Signs in with an e-mail address and a password; rejects with {@link LoginRefused} when the host refuses them. */
-  readonly login: (email: string, password: string) => Promise<void>;
-}
-
-/** The host refused a login: wrong credentials (401) or a field it does not accept (422). `errors` is the RealWorld error body, `{ "<field>": ["<message>"] }`. */
-export class LoginRefused extends Error {
-  constructor(
-    readonly status: number,
-    readonly errors: Readonly<Record<string, readonly string[]>>,
-  ) {
-    super(`The login was refused (${String(status)}).`);
-    this.name = "LoginRefused";
-  }
+export interface PasswordSession extends AuthSession {
+  /** Signs in with an e-mail address and a password; rejects with the message of the RealWorld error body. */
+  readonly logIn: (email: string, password: string) => Promise<void>;
 }
 
 interface Stored {
   readonly token: string;
-  readonly expiresAt: number;
   readonly user: AuthUser;
+  readonly expires: number;
 }
 
-export interface ConduitSessionOptions {
-  /** Where the host is; "" for the same origin (the development server proxies /api). */
-  readonly baseUrl?: string;
-  readonly storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
-  readonly fetch?: typeof globalThis.fetch;
-  /** The clock, in milliseconds (tests set it). */
-  readonly now?: () => number;
-}
+const key = "realworld-admin-session";
 
-const key = "realworld.admin.session";
-
-/** The claims of a JWT that the session reads (it does not verify the signature: the host does). */
-function claimsOf(token: string): { readonly sub?: unknown; readonly exp?: unknown } {
-  const part = token.split(".")[1];
-  if (part === undefined) {
-    return {};
-  }
+/** The expiry of a JWT in milliseconds since the epoch, or 0 when it cannot be read. */
+export function expiryOf(token: string): number {
   try {
-    const json = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
-    const value: unknown = JSON.parse(json);
-    return typeof value === "object" && value !== null ? (value as { sub?: unknown; exp?: unknown }) : {};
+    const payload = token.split(".")[1] ?? "";
+    const json = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))) as { exp?: unknown };
+    return typeof json.exp === "number" ? json.exp * 1000 : 0;
   } catch {
-    return {};
+    return 0;
   }
 }
 
-function isStored(value: unknown): value is Stored {
-  if (typeof value !== "object" || value === null) {
-    return false;
+/** The first message of a RealWorld error body (`{"errors": {"credentials": ["invalid"]}}`), as "credentials invalid". */
+export function messageOf(body: unknown): string {
+  const errors = (body as { errors?: Record<string, unknown> } | undefined)?.errors;
+  if (errors !== undefined && typeof errors === "object") {
+    const [field, messages] = Object.entries(errors)[0] ?? [];
+    if (field !== undefined) {
+      return `${field} ${Array.isArray(messages) ? messages.join(", ") : String(messages)}`;
+    }
   }
-  const v = value as Partial<Stored>;
-  return typeof v.token === "string" && typeof v.expiresAt === "number" && typeof v.user?.subject === "string";
+  return "the sign-in failed";
 }
 
-/** Creates the session of the admin. */
-export function createConduitSession(options: ConduitSessionOptions = {}): ConduitSession {
+export function createPasswordSession(options: { readonly baseUrl: string; readonly storage?: Storage; readonly fetch?: typeof fetch; readonly now?: () => number }): PasswordSession {
   const storage = options.storage ?? window.sessionStorage;
-  const send = options.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
-  const now = options.now ?? Date.now;
-  const baseUrl = options.baseUrl ?? "";
+  const send = options.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
+  const now = options.now ?? (() => Date.now());
   const listeners = new Set<() => void>();
   let ended = false;
+  let current: Stored | undefined = read();
 
-  const read = (): Stored | undefined => {
-    const text = storage.getItem(key);
-    if (text === null) {
-      return undefined;
-    }
+  function read(): Stored | undefined {
     try {
-      const value: unknown = JSON.parse(text);
-      return isStored(value) ? value : undefined;
+      const text = storage.getItem(key);
+      return text === null ? undefined : (JSON.parse(text) as Stored);
     } catch {
       return undefined;
     }
-  };
-  // getUser must return the same object while nothing changes (React's useSyncExternalStore compares by reference).
-  let current = read();
+  }
 
-  const change = (next: Stored | undefined, endedNow: boolean): void => {
+  function set(next: Stored | undefined, hasEnded: boolean): void {
+    current = next;
+    ended = hasEnded;
     if (next === undefined) {
       storage.removeItem(key);
     } else {
       storage.setItem(key, JSON.stringify(next));
     }
-    current = next;
-    ended = endedNow;
-    for (const listener of [...listeners]) {
+    for (const listener of listeners) {
       listener();
     }
-  };
-
-  const valid = (): Stored | undefined => {
-    if (current !== undefined && current.expiresAt <= now()) {
-      // Expired and not renewable: the session has ended.
-      change(undefined, true);
-    }
-    return current;
-  };
+  }
 
   return {
-    getToken: () => Promise.resolve(valid()?.token),
-    getUser: () => valid()?.user,
-    // No redirect: the sign-in page asks for the e-mail address and the password and calls login.
+    getToken: () => {
+      if (current !== undefined && current.expires !== 0 && current.expires <= now()) {
+        set(undefined, true);
+      }
+      return Promise.resolve(current?.token);
+    },
+    getUser: () => current?.user,
+    // There is no provider to redirect to: the application shows the sign-in form whenever nobody is signed in.
     signIn: () => Promise.resolve(),
     completeSignIn: () => Promise.resolve(undefined),
     signOut: () => {
-      change(undefined, false);
+      set(undefined, false);
       return Promise.resolve();
     },
     hasEnded: () => ended,
     invalidate: () => {
-      change(undefined, true);
+      set(undefined, true);
       return Promise.resolve();
     },
     subscribe: (listener) => {
@@ -126,36 +95,18 @@ export function createConduitSession(options: ConduitSessionOptions = {}): Condu
         listeners.delete(listener);
       };
     },
-    login: async (email, password) => {
-      const response = await send(`${baseUrl}/api/users/login`, {
+    logIn: async (email, password) => {
+      const response = await send(`${options.baseUrl}/api/users/login`, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({ user: { email, password } }),
       });
       const body: unknown = await response.json().catch(() => undefined);
       if (!response.ok) {
-        const errors = (body as { errors?: Record<string, string[]> } | undefined)?.errors ?? {};
-        throw new LoginRefused(response.status, errors);
+        throw new Error(messageOf(body));
       }
-      const user = (body as { user?: { token?: unknown; username?: unknown; email?: unknown } } | undefined)?.user;
-      if (typeof user?.token !== "string") {
-        throw new LoginRefused(response.status, { response: ["is invalid"] });
-      }
-      const claims = claimsOf(user.token);
-      const expiresAt = typeof claims.exp === "number" ? claims.exp * 1000 : now();
-      const subject = typeof claims.sub === "string" ? claims.sub : "";
-      change(
-        {
-          token: user.token,
-          expiresAt,
-          user: {
-            subject,
-            ...(typeof user.username === "string" ? { name: user.username } : {}),
-            ...(typeof user.email === "string" ? { email: user.email } : {}),
-          },
-        },
-        false,
-      );
+      const user = (body as { user: { token: string; username: string; email: string } }).user;
+      set({ token: user.token, user: { subject: user.username, name: user.username, email: user.email }, expires: expiryOf(user.token) }, false);
     },
   };
 }
