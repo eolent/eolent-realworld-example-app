@@ -37,8 +37,9 @@ jobs:
           } > .cache/eolent-env.sh
           source .cache/eolent-env.sh
           version=$(ls build/eolent-feed/Eolent.Cli.*.nupkg | sed -E 's/.*Eolent\.Cli\.(.*)\.nupkg/\1/')
-          dotnet tool install Eolent.Cli --tool-path .cache/tools --add-source build/eolent-feed --version "$version"
-          dotnet tool install dotnet-ef --tool-path .cache/tools
+          # from a folder outside the repository: the application's own nuget.config maps sources and does not allow --add-source
+          tools="$PWD/.cache/tools"; feed="$PWD/build/eolent-feed"
+          (cd "$RUNNER_TEMP" && dotnet tool install Eolent.Cli --tool-path "$tools" --add-source "$feed" --version "$version" && dotnet tool install dotnet-ef --tool-path "$tools")
       - name: Build (warnings are errors)
         run: |
           source .cache/eolent-env.sh
