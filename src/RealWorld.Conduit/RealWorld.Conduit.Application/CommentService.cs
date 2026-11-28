@@ -7,40 +7,28 @@ using Eolent.Kernel.Authorization;
 using Eolent.Kernel.Errors;
 using Eolent.Kernel.Identifiers;
 using Eolent.Kernel.Persistence;
+using Eolent.Kernel.Validation;
 using RealWorld.Conduit.Contracts;
 using RealWorld.Conduit.Domain;
 
 namespace RealWorld.Conduit.Application;
 
-/// <summary>A comment as the use cases show it: the entity and its author as a profile (no e-mail address).</summary>
-/// <param name="Comment">The comment.</param>
-/// <param name="Author">Its author as the caller sees it (<c>following</c> per caller).</param>
-public sealed record CommentView(Comment Comment, Profile Author);
-
-/// <summary>
-/// The use cases of Comment for both surfaces; every rule and every ownership check lives here once. Create: <c>Conduit.Comments.Create</c>, the author is the caller. Delete: <c>Conduit.Comments.Delete</c> and the
-/// author, or another's when the caller also holds <c>Conduit.Comments.Moderate</c> and the operation allows moderation (the native Delete does, the RealWorld surface does not). The RealWorld list is public; the
-/// native reads need <c>Conduit.Comments.Read</c>, which the endpoints check. There is no change of a comment.
-/// </summary>
+/// <summary>The use cases of Comment. Ownership is decided here, so both surfaces obey the same rules.</summary>
 public sealed class CommentService : ICommentLookup
 {
     private readonly ICommentStore _store;
     private readonly IArticleStore _articles;
-    private readonly IAccountStore _accounts;
-    private readonly IFollowStore _follows;
     private readonly IUnitOfWork _unit;
     private readonly IIdGenerator _ids;
     private readonly TimeProvider _time;
-    private readonly ICallerAccessor _caller;
+    private readonly CurrentAccount _caller;
     private readonly IPermissionChecker _permissions;
 
     /// <summary>Creates the service.</summary>
-    public CommentService(ICommentStore store, IArticleStore articles, IAccountStore accounts, IFollowStore follows, IUnitOfWork unit, IIdGenerator ids, TimeProvider time, ICallerAccessor caller, IPermissionChecker permissions)
+    public CommentService(ICommentStore store, IArticleStore articles, IUnitOfWork unit, IIdGenerator ids, TimeProvider time, CurrentAccount caller, IPermissionChecker permissions)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(articles);
-        ArgumentNullException.ThrowIfNull(accounts);
-        ArgumentNullException.ThrowIfNull(follows);
         ArgumentNullException.ThrowIfNull(unit);
         ArgumentNullException.ThrowIfNull(ids);
         ArgumentNullException.ThrowIfNull(time);
@@ -48,8 +36,6 @@ public sealed class CommentService : ICommentLookup
         ArgumentNullException.ThrowIfNull(permissions);
         _store = store;
         _articles = articles;
-        _accounts = accounts;
-        _follows = follows;
         _unit = unit;
         _ids = ids;
         _time = time;
@@ -57,52 +43,38 @@ public sealed class CommentService : ICommentLookup
         _permissions = permissions;
     }
 
-    /// <summary>
-    /// Writes a comment whose author is the caller: 401 without a caller, 403 without <c>Conduit.Comments.Create</c>, 422 for a blank body or a missing article id, and 422 on <c>articleId</c> for an article
-    /// the current tenant does not have (the RealWorld surface looks the article up by slug first, so it answers 404 there).
-    /// </summary>
-    public async Task<CommentView> CreateAsync(CreateComment request, CancellationToken cancellationToken)
+    /// <summary>Creates a Comment written by the caller on an existing article (an unknown article is a validation error of <c>articleId</c>).</summary>
+    public async Task<Comment> CreateAsync(CreateComment request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var caller = _caller.Current ?? throw EolentException.Unauthenticated();
-        await _permissions.RequireAsync(caller, ConduitPermissions.CommentsCreate, cancellationToken).ConfigureAwait(false);
-        var items = new List<ValidationItem>();
-        CommentRules.CheckCreate(request, items);
-        AccountRules.ThrowIfAny(items);
-        if (await _articles.GetAsync(request.ArticleId!.Value, cancellationToken).ConfigureAwait(false) is null)
+        var author = _caller.RequireId();
+        new CreateCommentValidator().Validate(request).ThrowIfInvalid();
+        if (await _articles.GetAsync(request.ArticleId, cancellationToken).ConfigureAwait(false) is null)
         {
-            throw new EolentValidationException([ValidationItem.Invalid("/articleId")]);
+            throw ConduitErrors.Invalid("articleId");
         }
 
         var now = _time.GetUtcNow();
-        var entity = new Comment { Id = _ids.NewId(), ArticleId = request.ArticleId.Value, AuthorId = caller.Id, Body = request.Body!, CreatedAt = now, UpdatedAt = now };
+        var entity = new Comment { Id = _ids.NewId(), ArticleId = request.ArticleId, AuthorId = author, Body = request.Body, CreatedAt = now, UpdatedAt = now };
         _store.Add(entity);
         await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return (await ViewManyAsync([entity], cancellationToken).ConfigureAwait(false))[0];
+        return entity;
     }
 
-    /// <summary>One Comment of the current tenant by id; 404 when there is none (an id of another tenant is the same 404).</summary>
+    /// <summary>One Comment of the current tenant; 404 when there is none.</summary>
     public async Task<Comment> GetRequiredAsync(Guid id, CancellationToken cancellationToken)
         => await _store.GetAsync(id, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound();
 
-    /// <summary>The comment with this number on this article; 404 when the article has none (a comment of another article is the same 404).</summary>
-    public async Task<Comment> GetOnArticleAsync(Guid articleId, long number, CancellationToken cancellationToken)
-        => await _store.FindByNumberAsync(articleId, number, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound();
+    /// <summary>The comment of an article by its number, or null.</summary>
+    public Task<Comment?> FindAsync(Guid articleId, long number, CancellationToken cancellationToken) => _store.GetByNumberAsync(articleId, number, cancellationToken);
 
-    /// <summary>The comments of an article, newest first, each author as the caller sees it (public: an anonymous caller follows nobody).</summary>
-    public async Task<IReadOnlyList<CommentView>> ListForArticleAsync(Guid articleId, CancellationToken cancellationToken)
-        => await ViewManyAsync(await _store.ForArticleAsync(articleId, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
-
-    /// <summary>
-    /// Deletes a comment: 401 without a caller, 403 without <c>Conduit.Comments.Delete</c>. Another's comment only when <paramref name="allowModeration"/> (the native Delete) and the caller holds
-    /// <c>Conduit.Comments.Moderate</c>; otherwise 403. A concurrent delete of the same comment is a lost race (<see cref="ConcurrencyConflictException"/>), which the caller repeats.
-    /// </summary>
-    public async Task DeleteAsync(Comment entity, bool allowModeration, CancellationToken cancellationToken)
+    /// <summary>Deletes a comment. The author may; anybody else only through the native operation (<paramref name="moderation"/>) with the moderate permission. Otherwise 403.</summary>
+    public async Task DeleteAsync(Comment entity, bool moderation, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(entity);
-        var caller = _caller.Current ?? throw EolentException.Unauthenticated();
-        await _permissions.RequireAsync(caller, ConduitPermissions.CommentsDelete, cancellationToken).ConfigureAwait(false);
-        if (entity.AuthorId != caller.Id && !(allowModeration && await _permissions.HasAsync(caller, ConduitPermissions.CommentsModerate, cancellationToken).ConfigureAwait(false)))
+        var caller = _caller.Caller ?? throw EolentException.Unauthenticated();
+        if (entity.AuthorId != caller.Id
+            && !(moderation && await _permissions.HasAsync(caller, ConduitPermissions.CommentsModerate, cancellationToken).ConfigureAwait(false)))
         {
             throw EolentException.Forbidden();
         }
@@ -111,35 +83,10 @@ public sealed class CommentService : ICommentLookup
         await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The views of comments for the caller, in the same order, with a fixed number of queries (authors, follows of the caller).</summary>
-    public async Task<IReadOnlyList<CommentView>> ViewManyAsync(IReadOnlyList<Comment> comments, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(comments);
-        if (comments.Count == 0)
-        {
-            return [];
-        }
-
-        var authorIds = comments.Select(static c => c.AuthorId).Distinct().ToList();
-        var authors = (await _accounts.GetManyAsync(authorIds, cancellationToken).ConfigureAwait(false)).ToDictionary(static a => a.Id);
-        var caller = _caller.Current;
-        IReadOnlySet<Guid> followed = caller is null
-            ? new HashSet<Guid>()
-            : await _follows.FollowedAmongAsync(caller.Id, [.. authorIds.Where(id => id != caller.Id)], cancellationToken).ConfigureAwait(false);
-        return
-        [
-            .. comments.Select(c =>
-            {
-                var author = authors.TryGetValue(c.AuthorId, out var found) ? found : throw new InvalidOperationException("A comment's author does not exist.");
-                return new CommentView(c, new Profile(author.Id, author.Username, author.Bio, author.Image, followed.Contains(author.Id)));
-            }),
-        ];
-    }
-
     /// <summary>How many rows the current tenant has.</summary>
     public Task<int> CountAsync(CancellationToken cancellationToken) => _store.CountAsync(cancellationToken);
 
-    /// <summary>A page of the native list (keyset).</summary>
+    /// <summary>A page of the list.</summary>
     public Task<CommentPage> ListAsync(int limit, CommentPosition? after, CancellationToken cancellationToken)
         => _store.ListAsync(limit, after, cancellationToken);
 
@@ -169,5 +116,5 @@ public sealed class CommentService : ICommentLookup
         return [.. found.Select(Info)];
     }
 
-    private static CommentInfo Info(Comment entity) => new(entity.Id, entity.Body);
+    private static CommentInfo Info(Comment entity) => new(entity.Id, entity.Body.Length > 80 ? entity.Body[..80] : entity.Body);
 }

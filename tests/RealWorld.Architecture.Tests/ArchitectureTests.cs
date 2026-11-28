@@ -10,7 +10,7 @@ namespace RealWorld.Architecture.Tests;
 /// <summary>The architecture rules of Eolent modules (ADR 0004 and 0009) applied to this solution. They pass today and fail the pull request that breaks them.</summary>
 public sealed class ArchitectureTests
 {
-    private static readonly ArchitectureOptions Options = new() { Prefix = "RealWorld", HostProjects = ["RealWorld.Host"], SolutionTestProjects = ["RealWorld.Architecture.Tests", "RealWorld.Host.Tests"] };
+    private static readonly ArchitectureOptions Options = new() { Prefix = "RealWorld", HostProjects = ["RealWorld.Host"], SolutionTestProjects = ["RealWorld.Architecture.Tests", "RealWorld.Integration.Tests"] };
     private static readonly ArchitectureChecks Rules = new(Options);
     private static readonly string Root = ProjectGraph.FindRoot("RealWorld.slnx");
     private static readonly ProjectGraph Graph = ProjectGraph.Load(Root, Options);
@@ -27,7 +27,8 @@ public sealed class ArchitectureTests
     [Fact]
     public void Projects_follow_the_naming_and_folder_layout()
     {
-        Assert.Empty(Rules.Layout(Graph));
+        var layout = Rules.Layout(Graph);
+        Assert.True(layout.Count == 0, string.Join(Environment.NewLine, layout));
     }
 
     [Fact]

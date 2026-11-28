@@ -378,8 +378,8 @@ namespace RealWorld.Host.Migrations.PostgreSql
                         .HasColumnType("uuid");
 
                     b.Property<string>("Bio")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -390,8 +390,8 @@ namespace RealWorld.Host.Migrations.PostgreSql
                         .HasColumnType("character varying(254)");
 
                     b.Property<string>("Image")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<bool>("IsModerator")
                         .HasColumnType("boolean");
@@ -426,12 +426,12 @@ namespace RealWorld.Host.Migrations.PostgreSql
                     b.HasIndex("TenantId", "CreatedAt");
 
                     b.HasIndex("TenantId", "Email")
-                        .IsUnique()
-                        .HasDatabaseName("ux_conduit_accounts_email");
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "IsModerator");
 
                     b.HasIndex("TenantId", "Username")
-                        .IsUnique()
-                        .HasDatabaseName("ux_conduit_accounts_username");
+                        .IsUnique();
 
                     b.ToTable("conduit_accounts", (string)null);
                 });
@@ -459,8 +459,8 @@ namespace RealWorld.Host.Migrations.PostgreSql
 
                     b.Property<string>("Slug")
                         .IsRequired()
-                        .HasMaxLength(129)
-                        .HasColumnType("character varying(129)");
+                        .HasMaxLength(360)
+                        .HasColumnType("character varying(360)");
 
                     b.Property<Guid>("TenantId")
                         .IsConcurrencyToken()
@@ -468,8 +468,8 @@ namespace RealWorld.Host.Migrations.PostgreSql
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -482,17 +482,14 @@ namespace RealWorld.Host.Migrations.PostgreSql
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AuthorId");
-
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("AuthorId", "CreatedAt");
 
                     b.HasIndex("TenantId", "CreatedAt");
 
                     b.HasIndex("TenantId", "Slug")
-                        .IsUnique()
-                        .HasDatabaseName("ux_conduit_articles_slug");
-
-                    b.HasIndex("TenantId", "AuthorId", "CreatedAt");
+                        .IsUnique();
 
                     b.ToTable("conduit_articles", (string)null);
                 });
@@ -505,35 +502,25 @@ namespace RealWorld.Host.Migrations.PostgreSql
                     b.Property<Guid>("ArticleId")
                         .HasColumnType("uuid");
 
-                    b.Property<int>("Position")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Tag")
+                    b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("TenantId")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Version")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
                     b.HasKey("Id");
-
-                    b.HasIndex("ArticleId");
 
                     b.HasIndex("TenantId");
 
-                    b.HasIndex("TenantId", "Tag");
+                    b.HasIndex("ArticleId", "Position");
 
-                    b.HasIndex("TenantId", "ArticleId", "Tag")
-                        .IsUnique()
-                        .HasDatabaseName("ux_conduit_article_tags_pair");
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("conduit_article_tags", (string)null);
                 });
@@ -577,28 +564,22 @@ namespace RealWorld.Host.Migrations.PostgreSql
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ArticleId");
-
                     b.HasIndex("AuthorId");
 
                     b.HasIndex("Number")
-                        .IsUnique()
-                        .HasDatabaseName("ux_conduit_comments_number");
+                        .IsUnique();
 
                     b.HasIndex("TenantId");
 
-                    b.HasIndex("TenantId", "CreatedAt");
+                    b.HasIndex("ArticleId", "CreatedAt");
 
-                    b.HasIndex("TenantId", "ArticleId", "CreatedAt");
+                    b.HasIndex("TenantId", "CreatedAt");
 
                     b.ToTable("conduit_comments", (string)null);
                 });
 
             modelBuilder.Entity("RealWorld.Conduit.Domain.Favorite", b =>
                 {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uuid");
 
@@ -612,71 +593,37 @@ namespace RealWorld.Host.Migrations.PostgreSql
                         .IsConcurrencyToken()
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Version")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AccountId");
+                    b.HasKey("AccountId", "ArticleId");
 
                     b.HasIndex("ArticleId");
 
                     b.HasIndex("TenantId");
-
-                    b.HasIndex("TenantId", "AccountId");
-
-                    b.HasIndex("TenantId", "ArticleId", "AccountId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_conduit_favorites_pair");
 
                     b.ToTable("conduit_favorites", (string)null);
                 });
 
             modelBuilder.Entity("RealWorld.Conduit.Domain.Follow", b =>
                 {
-                    b.Property<Guid>("Id")
+                    b.Property<Guid>("FollowerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FolloweeId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("FolloweeId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("FollowerId")
-                        .HasColumnType("uuid");
-
                     b.Property<Guid>("TenantId")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Version")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.HasKey("Id");
+                    b.HasKey("FollowerId", "FolloweeId");
 
                     b.HasIndex("FolloweeId");
 
-                    b.HasIndex("FollowerId");
-
                     b.HasIndex("TenantId");
 
-                    b.HasIndex("TenantId", "FolloweeId");
-
-                    b.HasIndex("TenantId", "FollowerId", "FolloweeId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_conduit_follows_pair");
-
-                    b.ToTable("conduit_follows", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_conduit_follows_not_self", "\"FollowerId\" <> \"FolloweeId\"");
-                        });
+                    b.ToTable("conduit_follows", (string)null);
                 });
 
             modelBuilder.Entity("RealWorld.Conduit.Domain.Article", b =>

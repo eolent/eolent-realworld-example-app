@@ -13,6 +13,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/RealWorld.Architecture.Tests/RealWorld.Architecture.Tests.csproj" />
     <Project Path="tests/RealWorld.Conduit.Tests/RealWorld.Conduit.Tests.csproj" />
-    <Project Path="tests/RealWorld.Host.Tests/RealWorld.Host.Tests.csproj" />
+    <Project Path="tests/RealWorld.Integration.Tests/RealWorld.Integration.Tests.csproj" />
   </Folder>
 </Solution>

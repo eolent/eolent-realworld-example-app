@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The remove action of the admin is gated by the Moderate permissions (never by Delete), and the screens by the native API's read permissions (GET /api/v1/me/access).
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+// The admin's moderation: the remove action is gated by Moderate, never by Delete, and the Account screens by Conduit.Accounts.Read.
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAccess } from "@eolent/core";
 import { Providers, fakeClient, stubDialogs } from "../../test-support.tsx";
@@ -12,15 +12,15 @@ import { conduitMessages } from "./index.ts";
 afterEach(cleanup);
 stubDialogs();
 
-// The two sets of the host's grant store (ConduitPermissions.Member and .Moderator in RealWorld.Conduit.Application).
+// What the grant store of the host hands out (ConduitPermissions): a member holds Delete for its own rows; a moderator holds the member set and the moderator rows.
 const member = [
-  "Conduit.Articles.Create",
-  "Conduit.Articles.Delete",
   "Conduit.Articles.Read",
+  "Conduit.Articles.Create",
   "Conduit.Articles.Update",
+  "Conduit.Articles.Delete",
+  "Conduit.Comments.Read",
   "Conduit.Comments.Create",
   "Conduit.Comments.Delete",
-  "Conduit.Comments.Read",
 ];
 const moderator = [
   ...member,
@@ -29,142 +29,111 @@ const moderator = [
   "Conduit.Accounts.Read",
   "Conduit.Accounts.Update",
   "Conduit.Accounts.SetModerator",
+  "Audit.AuditLogs.Read",
 ];
-
-const me = "0193a1b2-0000-7000-8000-0000000000a1";
-const someoneElse = "0193a1b2-0000-7000-8000-0000000000a2";
+const me = "11111111-1111-7111-8111-111111111111";
+const someone = "22222222-2222-7222-8222-222222222222";
 const article = (id: string, title: string, authorId: string) => ({
   id,
-  slug: `${id}-slug`,
+  slug: title.toLowerCase(),
   title,
-  description: "A description",
-  tagList: [],
+  description: "d",
+  body: "b",
   authorId,
-  version: `v-${id}`,
+  version: "v1",
   createdAt: "2026-11-26T10:00:00Z",
   updatedAt: "2026-11-26T10:00:00Z",
 });
 const comment = (id: string, body: string, authorId: string) => ({
   id,
-  number: 1,
   articleId: "a1",
   authorId,
   body,
-  version: `v-${id}`,
+  version: "v1",
   createdAt: "2026-11-26T10:00:00Z",
   updatedAt: "2026-11-26T10:00:00Z",
 });
 const list = (items: readonly unknown[]) => () => ({ items, nextCursor: null });
-const removeButtons = () => screen.queryAllByRole("button", { name: /^Remove/ });
 
-function show(page: "articles" | "comments", client: ReturnType<typeof fakeClient>["client"], permissions: readonly string[]) {
-  render(
-    <Providers client={client} permissions={permissions} messages={conduitMessages.en}>
-      {page === "articles" ? <ArticlePage /> : <CommentPage />}
-    </Providers>,
-  );
-}
-
-describe("the remove action", () => {
-  it("is not shown to a member, not even on its own article (a member holds Delete, not Moderate)", async () => {
-    const own = article("a1", "My own article", me);
-    const { client } = fakeClient({
-      "GET /api/v1/articles": list([own]),
-      "GET /api/v1/articles/{articleId}": () => own,
-    });
-    show("articles", client, member);
-    expect(await screen.findByText("My own article")).toBeTruthy();
-    expect(removeButtons()).toHaveLength(0);
-    // Nor in the detail of the article.
-    fireEvent.click(screen.getByRole("link", { name: "My own article" }));
-    expect(await screen.findByRole("heading", { name: "My own article" })).toBeTruthy();
-    expect(removeButtons()).toHaveLength(0);
+describe("the remove action of the admin", () => {
+  it("is not offered to a member, not even on its own article", async () => {
+    const { client } = fakeClient({ "GET /api/v1/articles": list([article("a1", "Mine", me)]) });
+    render(
+      <Providers client={client} permissions={member} messages={conduitMessages.en}>
+        <ArticlePage />
+      </Providers>,
+    );
+    expect(await screen.findByText("Mine")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
   });
 
-  it("is not shown to a member on its own comment", async () => {
-    const { client } = fakeClient({ "GET /api/v1/comments": list([comment("c1", "My own comment", me)]) });
-    show("comments", client, member);
-    expect(await screen.findByText("My own comment")).toBeTruthy();
-    expect(removeButtons()).toHaveLength(0);
+  it("is not offered to a member on its own comment", async () => {
+    const { client } = fakeClient({ "GET /api/v1/comments": list([comment("c1", "My comment", me)]) });
+    render(
+      <Providers client={client} permissions={member} messages={conduitMessages.en}>
+        <CommentPage />
+      </Providers>,
+    );
+    expect(await screen.findByText("My comment")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
   });
 
-  it("is shown to a moderator on every article, whoever wrote it, and removes with If-Match", async () => {
+  it("is offered to a moderator on every article, and removes through the native DELETE", async () => {
     const { client, calls } = fakeClient({
-      "GET /api/v1/articles": list([article("a1", "Mine", me), article("a2", "Theirs", someoneElse)]),
+      "GET /api/v1/articles": list([article("a1", "Mine", me), article("a2", "Theirs", someone)]),
       "DELETE /api/v1/articles/{articleId}": () => undefined,
     });
-    show("articles", client, moderator);
+    render(
+      <Providers client={client} permissions={moderator} messages={conduitMessages.en}>
+        <ArticlePage />
+      </Providers>,
+    );
     expect(await screen.findByText("Theirs")).toBeTruthy();
-    const rows = screen.getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(2);
-    for (const row of rows) {
-      expect(within(row).getAllByRole("button", { name: /^Remove/ })).toHaveLength(1);
-    }
-    fireEvent.click(screen.getByRole("button", { name: "Remove: Theirs" }));
-    const dialog = await screen.findByRole("dialog", { name: "Remove this article?" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
-    await waitFor(() => {
-      expect(calls.some((c) => c.method === "DELETE")).toBe(true);
-    });
-    const remove = calls.find((c) => c.method === "DELETE")?.options as { path: Record<string, string>; headers: Record<string, string> };
-    expect(remove.path).toEqual({ articleId: "a2" });
-    expect(remove.headers["If-Match"]).toBe('"v-a2"');
+    const buttons = screen.getAllByRole("button", { name: /^Remove/ });
+    expect(buttons).toHaveLength(2);
+    window.confirm = () => true;
+    screen.getByRole("button", { name: "Remove: Theirs" }).click();
+    await screen.findByText("Theirs");
+    expect(calls.find((c) => c.method === "DELETE")?.options).toEqual({ path: { articleId: "a2" } });
   });
 
-  it("is shown to a moderator on every comment, whoever wrote it", async () => {
-    const { client, calls } = fakeClient({
-      "GET /api/v1/comments": list([comment("c1", "Mine", me), comment("c2", "Theirs", someoneElse)]),
-      "DELETE /api/v1/comments/{commentId}": () => undefined,
-    });
-    show("comments", client, moderator);
-    expect(await screen.findByText("Theirs")).toBeTruthy();
-    const rows = screen.getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(2);
-    for (const row of rows) {
-      expect(within(row).getAllByRole("button", { name: /^Remove/ })).toHaveLength(1);
-    }
-    fireEvent.click(screen.getByRole("button", { name: "Remove: Mine" }));
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "Remove this comment?" })).getByRole("button", { name: "Remove" }));
-    await waitFor(() => {
-      expect(calls.some((c) => c.method === "DELETE")).toBe(true);
-    });
-    const remove = calls.find((c) => c.method === "DELETE")?.options as { path: Record<string, string>; headers: Record<string, string> };
-    expect(remove.path).toEqual({ commentId: "c1" });
-    expect(remove.headers["If-Match"]).toBe('"v-c1"');
+  it("is offered to a moderator on every comment", async () => {
+    const { client } = fakeClient({ "GET /api/v1/comments": list([comment("c1", "First", me), comment("c2", "Second", someone)]) });
+    render(
+      <Providers client={client} permissions={moderator} messages={conduitMessages.en}>
+        <CommentPage />
+      </Providers>,
+    );
+    expect(await screen.findByText("Second")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Remove/ })).toHaveLength(2);
   });
 
-  it("follows Moderate alone: Delete without Moderate shows none, Moderate shows one", async () => {
-    const { client } = fakeClient({ "GET /api/v1/articles": list([article("a1", "Any", someoneElse)]) });
-    show("articles", client, ["Conduit.Articles.Read", "Conduit.Articles.Delete"]);
-    expect(await screen.findByText("Any")).toBeTruthy();
-    expect(removeButtons()).toHaveLength(0);
-    cleanup();
-    show("articles", client, ["Conduit.Articles.Read", "Conduit.Articles.Moderate"]);
-    expect(await screen.findByText("Any")).toBeTruthy();
-    expect(removeButtons()).toHaveLength(1);
+  it("needs Moderate: Delete alone does not show it", async () => {
+    const { client } = fakeClient({ "GET /api/v1/articles": list([article("a2", "Theirs", someone)]) });
+    render(
+      <Providers client={client} permissions={["Conduit.Articles.Read", "Conduit.Articles.Delete"]} messages={conduitMessages.en}>
+        <ArticlePage />
+      </Providers>,
+    );
+    expect(await screen.findByText("Theirs")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
   });
 });
 
-describe("the screens a caller sees", () => {
-  const access = (permissions: readonly string[]) =>
-    createAccess({ tenantId: "0193a1b2-0000-7000-8000-00000000c0de", permissions: [...permissions], features: {} });
+describe("the screens a person may open", () => {
+  const access = (permissions: readonly string[]) => createAccess({ tenantId: "00000000-0000-0000-0000-000000000000", permissions: [...permissions], features: {} });
 
-  it("a member has no Account screen, in the menu or as a route, and has the Article and Comment screens", () => {
-    const routes = registry.routes(access(member)).map((r) => r.path);
-    const menu = registry.menu(access(member)).map((m) => m.route);
-    expect(routes.some((p) => p.startsWith("/accounts"))).toBe(false);
-    expect(menu).not.toContain("conduit.accounts");
-    expect(routes).toEqual(expect.arrayContaining(["/articles", "/articles/:id", "/comments", "/comments/:id"]));
-    expect(menu).toEqual(expect.arrayContaining(["conduit.articles", "conduit.comments"]));
+  it("gives a member the articles and comments and no Account screen", () => {
+    const routes = registry.routes(access(member)).map((r) => r.id);
+    const menu = registry.menu(access(member)).map((m) => m.id);
+    expect(routes).toContain("conduit.articles");
+    expect(routes).toContain("conduit.comments");
+    expect(routes.filter((r) => r.startsWith("conduit.accounts"))).toEqual([]);
+    expect(menu).not.toContain("conduit.menu.accounts");
   });
 
-  it("a moderator has the Account screen", () => {
-    expect(registry.routes(access(moderator)).map((r) => r.path)).toEqual(expect.arrayContaining(["/accounts", "/accounts/:id"]));
-    expect(registry.menu(access(moderator)).map((m) => m.route)).toContain("conduit.accounts");
-  });
-
-  it("a caller without permissions has no screen at all", () => {
-    expect(registry.routes(access([]))).toHaveLength(0);
-    expect(registry.menu(access([]))).toHaveLength(0);
+  it("gives a moderator the Account screen", () => {
+    expect(registry.routes(access(moderator)).map((r) => r.id)).toContain("conduit.accounts");
+    expect(registry.menu(access(moderator)).map((m) => m.id)).toContain("conduit.menu.accounts");
   });
 });

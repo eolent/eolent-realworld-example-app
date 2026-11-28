@@ -26,10 +26,10 @@ public sealed class Account : ITenantScoped, IVersioned
     /// <summary>The image.</summary>
     public string? Image { get; set; }
 
-    /// <summary>The PBKDF2 hash of the password (algorithm, iterations, salt and hash in one string). Sensitive: listed in the manifest's <c>sensitiveProperties</c>, redacted by the audit log, never in a response, an event or a log line.</summary>
+    /// <summary>The PBKDF2 hash of the password (algorithm, iterations, salt and hash). It is in no response, no event and no log; the manifest lists it in <c>sensitiveProperties</c>.</summary>
     public string PasswordHash { get; set; } = string.Empty;
 
-    /// <summary>Whether the account holds the moderator set of permissions. False on registration; changed only by the native action <c>set-moderator</c> and the startup bootstrap; in no request or response record.</summary>
+    /// <summary>Whether the account holds the moderator set of permissions. False on registration; set only by the native <c>set-moderator</c> action.</summary>
     public bool IsModerator { get; set; }
 
     /// <summary>When the row was created.</summary>

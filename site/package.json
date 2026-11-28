@@ -4,12 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --port 3000",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
+    "preview": "vite preview --port 3000 --strictPort",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "api:generate": "node scripts/generate-api.mjs"
+    "api:generate": "openapi-typescript openapi/realworld.yml -o src/api/schema.d.ts",
+    "licenses": "node scripts/third-party.mjs"
   },
   "dependencies": {
     "@eolent/api-client": "file:kit/eolent-api-client-0.1.0-alpha.0.tgz",
@@ -22,7 +23,6 @@
   "devDependencies": {
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
-    "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",

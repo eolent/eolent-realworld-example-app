@@ -10,3 +10,4 @@ The application in this repository is the output of the recorded agent runs belo
 - rw6: agent/runs/rw6-20261127T210131Z (verify: "restore": "pass" "build": "pass" "test": "pass" "manifests": "pass" "oracle": "pass" "conformance": "pass" "web": "pass" "site": "pass" "secrets": "pass" )
 - rw7: agent/runs/rw7-20261127T212602Z (verify: "restore": "pass" "build": "pass" "test": "pass" "manifests": "pass" "oracle": "pass" "conformance": "pass" "web": "pass" "site": "pass" "secrets": "pass" )
 - rw8: agent/runs/rw8-20261127T214256Z (verify: "restore": "pass" "build": "pass" "test": "pass" "manifests": "pass" "oracle": "pass" "conformance": "pass" "web": "pass" "site": "pass" "compose": "pass" "secrets": "pass" )
+- rw9: agent/runs/rw9-20261127T225115Z (verify: "restore": "pass" "build": "pass" "test": "pass" "manifests": "pass" "oracle": "pass" "conformance": "pass" "web": "pass" "site": "pass" "compose": "pass" "secrets": "pass" )

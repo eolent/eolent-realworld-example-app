@@ -31,30 +31,33 @@ public interface IAccountStore
     /// <summary>A page of the current tenant's rows, newest first, after <paramref name="after"/> when given.</summary>
     Task<AccountPage> ListAsync(int limit, AccountPosition? after, CancellationToken cancellationToken);
 
-    /// <summary>How many rows the current tenant has: the total of a list that was asked for it.</summary>
+    /// <summary>How many rows the current tenant has.</summary>
     Task<int> CountAsync(CancellationToken cancellationToken);
-
-    /// <summary>The account with this (normalised) e-mail address, untracked, or null.</summary>
-    Task<Account?> FindByEmailAsync(string email, CancellationToken cancellationToken);
-
-    /// <summary>The account with exactly this username, untracked, or null.</summary>
-    Task<Account?> FindByUsernameAsync(string username, CancellationToken cancellationToken);
-
-    /// <summary>Whether another account than <paramref name="except"/> has this username.</summary>
-    Task<bool> UsernameTakenAsync(string username, Guid? except, CancellationToken cancellationToken);
-
-    /// <summary>Whether another account than <paramref name="except"/> has this (normalised) e-mail address.</summary>
-    Task<bool> EmailTakenAsync(string email, Guid? except, CancellationToken cancellationToken);
-
-    /// <summary>How many accounts of the current tenant are moderators.</summary>
-    Task<int> CountModeratorsAsync(CancellationToken cancellationToken);
-
-    /// <summary>The moderator flag of an account, or null when the current tenant has no such account.</summary>
-    Task<bool?> IsModeratorAsync(Guid id, CancellationToken cancellationToken);
-
-    /// <summary>Whether a moderator with exactly this username and (normalised) e-mail address exists.</summary>
-    Task<bool> ModeratorExistsAsync(string username, string email, CancellationToken cancellationToken);
 
     /// <summary>Starts tracking a new row; the unit of work saves it.</summary>
     void Add(Account entity);
+
+    /// <summary>The tracked account with this username, or null.</summary>
+    Task<Account?> FindByUsernameAsync(string username, CancellationToken cancellationToken);
+
+    /// <summary>The tracked account with this (normalized) e-mail address, or null.</summary>
+    Task<Account?> FindByEmailAsync(string email, CancellationToken cancellationToken);
+
+    /// <summary>The moderator flag of an account, or null when there is no such account in the current tenant (read by the grant store).</summary>
+    Task<bool?> GetModeratorFlagAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>How many moderators the current tenant has.</summary>
+    Task<int> CountModeratorsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Runs <paramref name="work"/> in one serializable transaction (the unit of work's commit joins it).</summary>
+    Task RunSerializableAsync(Func<Task> work, CancellationToken cancellationToken);
+
+    /// <summary>The follow row of the pair, tracked, or null.</summary>
+    Task<Follow?> GetFollowAsync(Guid followerId, Guid followeeId, CancellationToken cancellationToken);
+
+    /// <summary>Starts tracking a new follow row.</summary>
+    void AddFollow(Follow follow);
+
+    /// <summary>Marks a follow row for removal.</summary>
+    void RemoveFollow(Follow follow);
 }

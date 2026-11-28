@@ -1,69 +1,51 @@
-// The remove action of the moderated screens (Article, Comment). Written by hand: the generated screens have no remove action.
+// The remove action of the Conduit admin screens. The generated screens have none; it is gated by the Moderate permission of the entity, never by Delete: a member holds Delete for its own
+// rows (the public site uses it), but the admin removes rows as a moderator, and the backend lets a native DELETE of another's row through only with Moderate.
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Allowed } from "@eolent/core/react";
 import { ProblemAlert, useT } from "@eolent/shell";
-import { useChange } from "@eolent/shell/data";
-import { Button, ConfirmDialog } from "@eolent/ui";
+import type { Problem } from "@eolent/api-client";
+import { ApiError } from "@eolent/api-client";
+import { Allowed } from "@eolent/core/react";
+import { Button } from "@eolent/ui";
 
-/** The permissions that show a remove action: moderation only. A member holds `Delete` for its own rows and still sees no remove action in the admin screens. */
-export type ModeratePermission = "Conduit.Articles.Moderate" | "Conduit.Comments.Moderate";
-
-/**
- * A remove button with a confirmation, shown only to a caller that holds `permission` (a `Moderate` permission, never `Delete`). The backend's native `DELETE` checks the same thing again (with `If-Match`),
- * so the button is a convenience, not the rule.
- */
 export function RemoveAction(props: {
-  readonly permission: ModeratePermission;
-  /** The texts' prefix: `conduit.article` or `conduit.comment`. */
-  readonly texts: "conduit.article" | "conduit.comment";
-  /** What is removed, for the button's accessible name and the question. */
+  readonly permission: "Conduit.Articles.Moderate" | "Conduit.Comments.Moderate";
+  readonly label: string;
   readonly name: string;
   readonly remove: () => Promise<unknown>;
   readonly onRemoved: () => void;
 }): ReactNode {
   const t = useT();
-  const change = useChange();
-  const [asking, setAsking] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [problem, setProblem] = useState<Problem | undefined>();
   return (
     <Allowed permission={props.permission}>
       <Button
         variant="destructive"
         size="sm"
-        aria-label={`${t(`${props.texts}.remove`)}: ${props.name}`}
+        aria-label={`${t(props.label)}: ${props.name}`}
+        disabled={pending}
         onClick={() => {
-          change.clear();
-          setAsking(true);
-        }}
-      >
-        {t(`${props.texts}.remove`)}
-      </Button>
-      <ConfirmDialog
-        open={asking}
-        destructive
-        pending={change.pending}
-        title={t(`${props.texts}.remove.title`)}
-        confirmLabel={t(`${props.texts}.remove`)}
-        cancelLabel={t(`${props.texts}.cancel`)}
-        onCancel={() => {
-          setAsking(false);
-        }}
-        onConfirm={() => {
-          void change.run(async () => {
-            await props.remove();
-            return true;
-          }).then((done) => {
-            if (done === true) {
-              setAsking(false);
+          if (!window.confirm(`${t(props.label)}: ${props.name}?`)) {
+            return;
+          }
+          setPending(true);
+          setProblem(undefined);
+          props.remove().then(
+            () => {
+              setPending(false);
               props.onRemoved();
-            }
-          });
+            },
+            (error: unknown) => {
+              setPending(false);
+              setProblem(error instanceof ApiError ? error.problem : { type: "", title: String(error), status: 0, code: "Eolent.Unexpected", traceId: "" });
+            },
+          );
         }}
       >
-        <p>{props.name}</p>
-        <p>{t(`${props.texts}.remove.detail`)}</p>
-        {change.problem === undefined ? null : <ProblemAlert problem={change.problem} />}
-      </ConfirmDialog>
+        {t(props.label)}
+      </Button>
+      {problem === undefined ? null : <ProblemAlert problem={problem} />}
     </Allowed>
   );
 }

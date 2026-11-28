@@ -1,52 +1,62 @@
-// Small helpers of presentation.
+// Small pure helpers of the pages.
 
-/** The address of an avatar: the user's image when it is a web address, the default avatar otherwise (an empty, missing or non-http image never reaches the src). */
+export const defaultAvatar = "/default-avatar.svg";
+
+/** The address of an avatar: the user's image when it is an http(s) address without characters that break out of an attribute, otherwise the default avatar. */
 export function avatarOf(image: string | null | undefined): string {
-  const value = image?.trim();
-  if (value && /^https?:\/\//i.test(value)) {
+  return safeHttpUrl(image) ?? defaultAvatar;
+}
+
+/** The text when it is an absolute http(s) URL (or a path on this site) that is safe to put in src/href; undefined otherwise (javascript:, data:, quotes...). */
+export function safeHttpUrl(text: string | null | undefined): string | undefined {
+  const value = (text ?? "").trim();
+  if (value.length === 0 || /["'<>\s`\\]/.test(value)) {
+    return undefined;
+  }
+  if (value.startsWith("/") && !value.startsWith("//")) {
     return value;
   }
-  return "/default-avatar.svg";
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
-/** "January 20, 2026", or the raw text when it is not a date. */
-export function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
+/** A link target for markdown: http(s), mailto, a path or an anchor; nothing else. */
+export function safeLink(text: string): string | undefined {
+  const value = text.trim();
+  if (value.startsWith("#")) {
+    return /["'<>\s`\\]/.test(value) ? undefined : value;
   }
-  return date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  if (value.startsWith("mailto:")) {
+    return /["'<>\s`\\]/.test(value) ? undefined : value;
+  }
+  return safeHttpUrl(value);
 }
 
-/** The page links to show for a list: every page up to 7, otherwise the first, the last and the two around the current one, with null for a gap. */
-export function pageNumbers(current: number, total: number): (number | null)[] {
-  if (total <= 1) {
-    return [];
-  }
-  if (total <= 7) {
-    return Array.from({ length: total }, (_, i) => i + 1);
-  }
-  const wanted = new Set([1, total, current - 2, current - 1, current, current + 1, current + 2].filter((n) => n >= 1 && n <= total));
-  const sorted = [...wanted].sort((a, b) => a - b);
-  const result: (number | null)[] = [];
-  let previous = 0;
-  for (const n of sorted) {
-    if (n - previous > 1) {
-      result.push(null);
-    }
-    result.push(n);
-    previous = n;
-  }
-  return result;
+/** "January 20, 2026". */
+export function formatDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 }
 
-/** The number of pages for a count. */
-export function pageCount(count: number, size: number): number {
-  return Math.max(0, Math.ceil(count / size));
+/** A text the API may send as null, shown as empty. */
+export function textOf(value: string | null | undefined): string {
+  return value ?? "";
 }
 
-/** A page number from the URL: a whole number of at least 1, else 1. */
-export function parsePage(value: unknown): number {
+/** The page of a list from the search (1 when missing or not a positive whole number). */
+export function pageOf(value: unknown): number {
   const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
-  return Number.isInteger(n) && n >= 1 ? n : 1;
+  return Number.isInteger(n) && n > 1 ? n : 1;
+}
+
+export const pageSize = 10;
+
+/** The numbers of the pages of a list of `count` items. */
+export function pagesOf(count: number): number[] {
+  const pages = Math.max(1, Math.ceil(Math.max(0, count) / pageSize));
+  return Array.from({ length: pages }, (_, i) => i + 1);
 }

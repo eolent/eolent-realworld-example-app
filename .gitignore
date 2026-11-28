@@ -18,3 +18,4 @@ deploy/backups/
 site/dist/
 deploy/nuget-feed/*.nupkg
 deploy/.check/
+deploy/.env.check

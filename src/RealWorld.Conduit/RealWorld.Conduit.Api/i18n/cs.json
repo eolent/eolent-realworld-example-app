@@ -1,8 +1,6 @@
 {
-  "Conduit.Accounts.UsernameTaken.Title": "Uživatelské jméno je obsazeno",
-  "Conduit.Accounts.UsernameTaken.Detail": "Toto uživatelské jméno má jiný účet.",
-  "Conduit.Accounts.EmailTaken.Title": "E-mailová adresa je obsazena",
-  "Conduit.Accounts.EmailTaken.Detail": "Tuto e-mailovou adresu má jiný účet.",
-  "Conduit.Accounts.LastModerator.Title": "Poslední moderátor",
-  "Conduit.Accounts.LastModerator.Detail": "Posledního moderátora nelze odebrat; nejdříve jmenujte jiného."
+  "Conduit.Accounts.Taken.Title": "Již obsazeno",
+  "Conduit.Accounts.Taken.Detail": "Hodnotu {field} má jiný účet.",
+  "Conduit.Accounts.InvalidCredentials.Title": "E-mailová adresa nebo heslo nejsou správné",
+  "Conduit.Accounts.LastModerator.Title": "Posledního moderátora nelze odebrat"
 }

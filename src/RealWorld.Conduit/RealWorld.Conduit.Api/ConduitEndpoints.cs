@@ -1,5 +1,4 @@
 using System;
-using Eolent.Kernel.AspNetCore;
 using Microsoft.AspNetCore.Routing;
 
 namespace RealWorld.Conduit.Api;
@@ -19,22 +18,8 @@ public static class ConduitEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapAccountOperations();
-
-        // GET /api/v1/me/access: the caller's permissions (from the application's IGrantStore) and features; the identity module, which would take it over, is not installed.
-        endpoints.MapEolentAccess(Module);
         endpoints.MapArticleOperations();
         endpoints.MapCommentOperations();
-        return endpoints;
-    }
-
-    /// <summary>Maps the RealWorld surface under <c>/api/*</c> (not <c>/api/v1</c>): plain endpoints over the same application services, in the security pipeline, outside the manifest.</summary>
-    public static IEndpointRouteBuilder MapConduitRealWorld(this IEndpointRouteBuilder endpoints)
-    {
-        ArgumentNullException.ThrowIfNull(endpoints);
-        endpoints.MapConduitRealWorldUsers();
-        endpoints.MapConduitRealWorldProfiles();
-        endpoints.MapConduitRealWorldArticles();
-        endpoints.MapConduitRealWorldComments();
         return endpoints;
     }
 }

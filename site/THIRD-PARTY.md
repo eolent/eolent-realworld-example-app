@@ -1,21 +1,187 @@
-# Third-party packages of the public site
+# Third-party software of the public site (site/)
 
-The packages that the built site (`site/`) ships to the browser, with their licences (`npm ls --omit=dev --all`). Development tools (Vite, TypeScript, Vitest, Testing Library, jsdom,
-openapi-typescript) are not shipped and are the same as in `web/`.
+Every package of `site/package-lock.json`, with its licence as its `package.json` declares it. *Shipped* packages end up in the built site (the dependencies and what they depend on); *build* packages are used only to build and test it. `npm run licenses` regenerates this file.
 
-| Package | Version | Licence | Why |
-|---|---|---|---|
-| @eolent/api-client | 0.1.0-alpha.0 | Apache-2.0 | the typed client of the RealWorld surface (vendored tarball in `kit/`) |
-| @eolent/core | 0.1.0-alpha.0 | Apache-2.0 | the `AuthSession` contract and its React provider (vendored tarball in `kit/`) |
-| react, react-dom | 19.3.1 | MIT | the UI |
-| scheduler | 0.28.0 | MIT | dependency of react-dom |
-| @tanstack/react-router | 1.170.46 | MIT | routing (decision 10 of the brief) **new in RW6** |
-| @tanstack/router-core, @tanstack/history | 1.171.39, 1.162.5 | MIT | dependencies of the router **new in RW6** |
-| @tanstack/react-store, @tanstack/store | 0.11.4, 0.11.3 | MIT | dependencies of the router **new in RW6** |
-| cookie-es, seroval, seroval-plugins | 3.1.1, 1.8.2, 1.8.0 | MIT | dependencies of the router (server rendering; unused here) **new in RW6** |
-| isbot | 5.2.4 | Unlicense | dependency of the router **new in RW6** |
-| @tanstack/react-query, @tanstack/query-core | 5.108.4 | MIT | server state (decision 10 of the brief) **new in RW6** |
-| use-sync-external-store | 1.7.0 | MIT | dependency of the router's store |
+Direct dependencies: `@eolent/api-client`, `@eolent/core`, `@tanstack/react-query`, `@tanstack/react-router`, `react`, `react-dom`. Direct build dependencies: `@testing-library/dom`, `@testing-library/react`, `@types/react`, `@types/react-dom`, `@vitejs/plugin-react`, `jsdom`, `openapi-typescript`, `typescript`, `vite`, `vitest`.
 
-Not packages but loaded by `index.html` as the frontend specification does: the Ionicons 2.0.1 stylesheet (cdnjs, MIT) and the Source Sans Pro and Lora fonts (Google Fonts, SIL OFL 1.1).
-The stylesheet (`public/styles.css`) and the default avatar (`public/default-avatar.svg`) are unchanged copies of the pinned RealWorld commit's `assets/` (MIT); their notice is `public/NOTICE.txt` (shipped with the built site) and `NOTICE` at the root of the repository.
+The shared Conduit stylesheet (`public/styles.css`) and the default avatar (`public/default-avatar.svg`) come from the RealWorld project and are MIT-licensed: see `NOTICE` at the root of the repository. `public/icons.css` and the rest of `src/` are this application's own.
+
+## Shipped
+
+| Package | Version | Licence |
+|---|---|---|
+| @eolent/api-client | 0.1.0-alpha.0 | Apache-2.0 |
+| @eolent/core | 0.1.0-alpha.0 | Apache-2.0 |
+| @tanstack/history | 1.162.5 | MIT |
+| @tanstack/query-core | 5.108.4 | MIT |
+| @tanstack/react-query | 5.108.4 | MIT |
+| @tanstack/react-router | 1.170.46 | MIT |
+| @tanstack/react-store | 0.11.4 | MIT |
+| @tanstack/router-core | 1.171.39 | MIT |
+| @tanstack/store | 0.11.3 | MIT |
+| @types/react | 19.3.0 | MIT |
+| cookie-es | 3.1.1 | MIT |
+| csstype | 3.2.4 | MIT |
+| isbot | 5.2.4 | Unlicense |
+| react | 19.3.1 | MIT |
+| react-dom | 19.3.1 | MIT |
+| scheduler | 0.28.0 | MIT |
+| seroval | 1.8.2 | MIT |
+| seroval-plugins | 1.8.0 | MIT |
+| use-sync-external-store | 1.7.0 | MIT |
+
+## Build and test only
+
+| Package | Version | Licence |
+|---|---|---|
+| @asamuzakjp/css-color | 5.1.11 | MIT |
+| @asamuzakjp/dom-selector | 7.1.1 | MIT |
+| @asamuzakjp/generational-cache | 1.0.1 | MIT |
+| @asamuzakjp/nwsapi | 2.3.9 | MIT |
+| @babel/code-frame | 7.29.7 | MIT |
+| @babel/helper-validator-identifier | 7.29.7 | MIT |
+| @babel/runtime | 7.29.16 | MIT |
+| @bramus/specificity | 2.4.5 | MIT |
+| @csstools/color-helpers | 6.1.3 | MIT-0 |
+| @csstools/css-calc | 3.4.4 | MIT |
+| @csstools/css-color-parser | 4.2.8 | MIT |
+| @csstools/css-parser-algorithms | 4.0.3 | MIT |
+| @csstools/css-syntax-patches-for-csstree | 1.1.17 | MIT-0 |
+| @csstools/css-tokenizer | 4.0.3 | MIT |
+| @emnapi/core | 2.0.0-beta.2 | MIT |
+| @emnapi/runtime | 2.0.0-beta.2 | MIT |
+| @emnapi/wasi-threads | 2.2.0 | MIT |
+| @exodus/bytes | 1.16.0 | MIT |
+| @jridgewell/resolve-uri | 3.1.3 | MIT |
+| @jridgewell/sourcemap-codec | 1.6.0 | MIT |
+| @jridgewell/trace-mapping | 0.3.31 | MIT |
+| @napi-rs/wasm-runtime | 1.2.6 | MIT |
+| @oxc-project/types | 0.156.0 | MIT |
+| @redocly/ajv | 8.11.2 | MIT |
+| @redocly/config | 0.22.0 | MIT |
+| @redocly/openapi-core | 1.34.24 | MIT |
+| @rolldown/binding-android-arm-eabi | 1.2.19 | MIT |
+| @rolldown/binding-android-arm64 | 1.2.19 | MIT |
+| @rolldown/binding-darwin-arm64 | 1.2.19 | MIT |
+| @rolldown/binding-darwin-x64 | 1.2.19 | MIT |
+| @rolldown/binding-freebsd-x64 | 1.2.19 | MIT |
+| @rolldown/binding-linux-arm-gnueabihf | 1.2.19 | MIT |
+| @rolldown/binding-linux-arm64-gnu | 1.2.19 | MIT |
+| @rolldown/binding-linux-arm64-musl | 1.2.19 | MIT |
+| @rolldown/binding-linux-ppc64-gnu | 1.2.19 | MIT |
+| @rolldown/binding-linux-s390x-gnu | 1.2.19 | MIT |
+| @rolldown/binding-linux-x64-gnu | 1.2.19 | MIT |
+| @rolldown/binding-linux-x64-musl | 1.2.19 | MIT |
+| @rolldown/binding-openharmony-arm64 | 1.2.19 | MIT |
+| @rolldown/binding-wasm32-wasi | 1.2.19 | MIT |
+| @rolldown/binding-win32-arm64-msvc | 1.2.19 | MIT |
+| @rolldown/binding-win32-x64-msvc | 1.2.19 | MIT |
+| @rolldown/pluginutils | 1.1.1 | MIT |
+| @testing-library/dom | 10.4.2 | MIT |
+| @testing-library/react | 16.3.3 | MIT |
+| @tybys/wasm-util | 0.10.5 | MIT |
+| @types/aria-query | 5.0.4 | MIT |
+| @types/chai | 5.2.3 | MIT |
+| @types/deep-eql | 4.0.2 | MIT |
+| @types/estree | 1.0.11 | MIT |
+| @types/react-dom | 19.3.0 | MIT |
+| @vitejs/plugin-react | 6.3.0 | MIT |
+| @vitest/mocker | 5.1.1 | MIT |
+| @vitest/spy | 5.1.1 | MIT |
+| agent-base | 7.1.4 | MIT |
+| ansi-colors | 4.1.3 | MIT |
+| ansi-regex | 5.0.1 | MIT |
+| ansi-styles | 5.2.0 | MIT |
+| argparse | 2.0.1 | Python-2.0 |
+| aria-query | 5.3.0 | Apache-2.0 |
+| assertion-error | 2.0.1 | MIT |
+| balanced-match | 1.0.2 | MIT |
+| bidi-js | 1.1.0 | MIT |
+| brace-expansion | 2.1.8 | MIT |
+| chai | 6.3.0 | MIT |
+| change-case | 5.4.4 | MIT |
+| colorette | 1.4.0 | MIT |
+| css-tree | 3.2.1 | MIT |
+| data-urls | 7.0.0 | MIT |
+| debug | 4.4.3 | MIT |
+| decimal.js | 10.6.0 | MIT |
+| dequal | 2.0.3 | MIT |
+| detect-libc | 2.1.2 | Apache-2.0 |
+| dom-accessibility-api | 0.5.16 | MIT |
+| entities | 9.0.0 | BSD-2-Clause |
+| es-module-lexer | 2.3.2 | MIT |
+| estree-walker | 3.0.3 | MIT |
+| expect-type | 1.4.0 | Apache-2.0 |
+| fast-deep-equal | 3.1.3 | MIT |
+| fdir | 6.5.0 | MIT |
+| fsevents | 2.3.3 | MIT |
+| html-encoding-sniffer | 6.0.0 | MIT |
+| https-proxy-agent | 7.0.6 | MIT |
+| index-to-position | 1.2.0 | MIT |
+| is-potential-custom-element-name | 1.0.1 | MIT |
+| js-levenshtein | 1.1.6 | MIT |
+| js-tokens | 4.0.0 | MIT |
+| js-yaml | 4.3.2 | MIT |
+| jsdom | 29.1.1 | MIT |
+| json-schema-traverse | 1.0.0 | MIT |
+| lightningcss | 1.33.0 | MPL-2.0 |
+| lightningcss-android-arm64 | 1.33.0 | MPL-2.0 |
+| lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 |
+| lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 |
+| lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 |
+| lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 |
+| lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 |
+| lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 |
+| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 |
+| lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 |
+| lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 |
+| lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 |
+| lru-cache | 11.5.3 | BlueOak-1.0.0 |
+| lz-string | 1.5.0 | MIT |
+| magic-string | 1.4.5 | MIT |
+| mdn-data | 2.27.1 | CC0-1.0 |
+| minimatch | 5.1.9 | ISC |
+| ms | 2.1.3 | MIT |
+| nanoid | 3.3.20 | MIT |
+| obug | 3.0.0 | MIT |
+| openapi-typescript | 7.13.0 | MIT |
+| parse-json | 8.3.0 | MIT |
+| parse5 | 8.1.1 | MIT |
+| picocolors | 1.1.1 | ISC |
+| picomatch | 4.0.7 | MIT |
+| pluralize | 8.0.0 | MIT |
+| postcss | 8.5.34 | MIT |
+| pretty-format | 27.5.1 | MIT |
+| punycode | 2.3.1 | MIT |
+| react-is | 17.0.2 | MIT |
+| require-from-string | 2.0.2 | MIT |
+| rolldown | 1.2.19 | MIT |
+| saxes | 6.0.0 | ISC |
+| source-map-js | 1.2.4 | BSD-3-Clause |
+| std-env | 4.3.0 | MIT |
+| supports-color | 10.2.2 | MIT |
+| symbol-tree | 3.2.4 | MIT |
+| tinybench | 6.2.5 | MIT |
+| tinyexec | 1.4.0 | MIT |
+| tinyglobby | 0.2.17 | MIT |
+| tldts | 7.6.2 | MIT |
+| tldts-core | 7.6.2 | MIT |
+| tough-cookie | 6.1.0 | BSD-3-Clause |
+| tr46 | 6.0.0 | MIT |
+| tslib | 2.9.1 | 0BSD |
+| type-fest | 4.41.0 | (MIT OR CC0-1.0) |
+| typescript | 5.9.3 | Apache-2.0 |
+| undici | 7.30.2 | MIT |
+| uri-js-replace | 1.0.3 | MIT |
+| vite | 8.3.8 | MIT |
+| vitest | 5.1.1 | MIT |
+| w3c-xmlserializer | 5.0.0 | MIT |
+| webidl-conversions | 8.0.1 | BSD-2-Clause |
+| whatwg-mimetype | 5.0.0 | MIT |
+| whatwg-url | 16.0.1 | MIT |
+| why-is-node-running | 3.2.1 | MIT |
+| xml-name-validator | 5.0.0 | Apache-2.0 |
+| xmlchars | 2.2.0 | MIT |
+| yaml-ast-parser | 0.0.43 | Apache-2.0 |
+| yargs-parser | 21.1.1 | ISC |
+

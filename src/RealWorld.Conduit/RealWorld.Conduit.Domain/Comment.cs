@@ -5,10 +5,7 @@ using Eolent.Kernel.Tenants;
 
 namespace RealWorld.Conduit.Domain;
 
-/// <summary>
-/// A comment on an article. It is tenant-scoped and versioned (the native Delete checks <c>If-Match</c>, and a lost race on a delete is a conflict the retry repeats). It is written and deleted, never changed.
-/// Besides its UUID it has a <see cref="Number"/>, a whole number the database draws from a sequence: the RealWorld API names comments by number, the native API by id.
-/// </summary>
+/// <summary>The Comment of the Conduit module. It is tenant-scoped, so the data layer isolates its rows by tenant, and versioned, so a change must say which version it is based on.</summary>
 public sealed class Comment : ITenantScoped, IVersioned
 {
     /// <summary>The identifier, a UUIDv7 from <c>IIdGenerator</c>.</summary>
@@ -17,13 +14,13 @@ public sealed class Comment : ITenantScoped, IVersioned
     /// <summary>The tenant the row belongs to; the data layer stamps it and never lets it change.</summary>
     public Guid TenantId { get; set; }
 
-    /// <summary>The number the RealWorld API shows as <c>id</c>: drawn from a database sequence when the row is inserted (0 until then), unique, never reused.</summary>
+    /// <summary>The number of the comment: the integer id the RealWorld surface shows (the database assigns it from a sequence).</summary>
     public long Number { get; set; }
 
-    /// <summary>The article it is on (the comment goes with the article).</summary>
+    /// <summary>The article the comment belongs to.</summary>
     public Guid ArticleId { get; set; }
 
-    /// <summary>The account that wrote it.</summary>
+    /// <summary>The account that wrote the comment: the caller that created it.</summary>
     public Guid AuthorId { get; set; }
 
     /// <summary>The body.</summary>
