@@ -1,6 +1,6 @@
 # Provenance
 
-The application in this repository is the output of the recorded agent runs below, and of nothing else. Each run's brief, tool calls, results, oracle history, cost, findings and interventions are under agent/runs/<id>/.
+The application in this repository is the output of the recorded agent runs below, and of nothing else. Each run's brief, tool calls, results, oracle history, cost, findings and interventions are under `agent/runs/<id>/` of the harness repository `eolent/eolent-realworld` (private for now); the commit of this repository that a run produced is in its `ACCEPTED` file from rw9 on.
 
 - rw1: agent/runs/rw1-20261127T184719Z (verify: "restore": "pass" "build": "pass" "test": "pass" "manifests": "pass" "oracle": "pass" "secrets": "pass" )
 - rw2: agent/runs/rw2-20261127T192416Z (verify: "restore": "pass" "build": "pass" "test": "pass" "manifests": "pass" "oracle": "pass" "secrets": "pass" )

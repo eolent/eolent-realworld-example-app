@@ -50,7 +50,7 @@ export TEST_MODE=spa API_BASE="http://localhost:8000/api"
 # the site is built to call the address that the two mocking spec files intercept; the local proxy answers it
 export SITE_API_URL="https://api.realworld.show/api"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$run/key.pem" -out "$run/cert.pem" -days 1 -subj "/CN=api.realworld.show" -addext "subjectAltName=DNS:api.realworld.show" >/dev/null 2>&1
-node "$here/agent/lib/api-proxy.mjs" "$run/key.pem" "$run/cert.pem" 8443 8000 >"$run/proxy.log" 2>&1 &
+node "$here/build/api-proxy.mjs" "$run/key.pem" "$run/cert.pem" 8443 8000 >"$run/proxy.log" 2>&1 &
 proxy=$!
 trap 'kill $proxy 2>/dev/null' EXIT
 

@@ -2,7 +2,7 @@
 
 This is [RealWorld](https://github.com/realworld-apps/realworld) ("Conduit", a Medium-like blogging site) built on [Eolent](https://github.com/eolent/eolent), the open-source modular framework for multi-tenant business applications: an ASP.NET Core host with one Eolent module, `Conduit`, a public site, and an admin web project.
 
-It was **built by an AI agent**, alone, from an empty folder, against a written brief: the agent used Eolent's own command line and MCP server to generate the application, the module and the screens, wrote the rest, and ran the RealWorld test suites (Hurl for the API, Playwright for the site) and Eolent's conformance suite until they passed. No person edited the code. How the run was set up and recorded is in `agent/` and `PROVENANCE.md`; what the agent decided and where Eolent fell short are in [NOTES.md](NOTES.md) and [FINDINGS.md](FINDINGS.md).
+It was **built by an AI agent**, alone, from an empty folder, against a written brief: the agent used Eolent's own command line and MCP server to generate the application, the module and the screens, wrote the rest, and ran the RealWorld test suites (Hurl for the API, Playwright for the site) and Eolent's conformance suite until they passed. No person edited the code. How the runs were set up and recorded (the brief, the harness scripts, every transcript, the oracle history and the cost) is in the harness repository `eolent/eolent-realworld`, and `PROVENANCE.md` lists the runs this application came from; what the agent decided and where Eolent fell short are in [NOTES.md](NOTES.md) and [FINDINGS.md](FINDINGS.md).
 
 ## Run it for a demonstration (Docker Compose)
 
@@ -50,7 +50,7 @@ dotnet run --project src/RealWorld.Host -- --manifests=check
 hurl --test --variable host=http://localhost:8000 --variable uid=$RANDOM <realworld>/specs/api/hurl/*.hurl   # the RealWorld API suite
 ```
 
-The commands `oracle` (the Hurl suite) and `e2e` (the Playwright suite) that NOTES.md mentions belong to the harness the agent ran in; without it, run Hurl as above and the Playwright files of `specs/e2e` of the RealWorld repository against http://localhost:3000.
+The commands `oracle` (the Hurl suite) and `e2e` (the Playwright suite) that NOTES.md mentions are `build/oracle.sh` and `build/e2e.sh` (CI runs them; the harness repository has the copies the agent had on its path). Without them, run Hurl as above and the Playwright files of `specs/e2e` of the RealWorld repository against http://localhost:3000.
 
 ## Layout
 
