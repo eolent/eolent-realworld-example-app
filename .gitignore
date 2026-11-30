@@ -5,8 +5,6 @@ node_modules/
 *.user
 .vs/
 .idea/
-# raw (unredacted) transcripts never leave the machine; the redacted ones are committed under agent/runs/
-agent/raw/
 artifacts/
 
 # Deployment: secrets and backups stay on the machine.
