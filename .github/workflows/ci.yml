@@ -26,27 +26,25 @@ jobs:
           "$HOME/hurl/bin/hurl" --version | head -n 1
       - name: Pinned RealWorld inputs
         run: build/fetch-realworld.sh
-      # The Eolent packages are not on nuget.org yet: the ones built from the pinned commit of eolent-dotnet are committed under build/eolent-feed (see its README).
-      - name: Eolent packages and tools from the committed feed
+      # The Eolent packages come from nuget.org (nuget.config); the tool is installed from there too, at the version of Directory.Packages.props.
+      - name: Eolent tool from nuget.org
         run: |
           mkdir -p .cache/home .cache/packages .cache/tools
           {
             echo "export DOTNET_CLI_HOME=$PWD/.cache/home NUGET_PACKAGES=$PWD/.cache/packages DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1"
-            echo "export RestoreAdditionalProjectSources=$PWD/build/eolent-feed"
             echo "export PATH=$PWD/.cache/tools:\$PATH"
           } > .cache/eolent-env.sh
           source .cache/eolent-env.sh
-          version=$(ls build/eolent-feed/Eolent.Cli.*.nupkg | sed -E 's/.*Eolent\.Cli\.(.*)\.nupkg/\1/')
-          # from a folder outside the repository: the application's own nuget.config maps sources and does not allow --add-source
-          tools="$PWD/.cache/tools"; feed="$PWD/build/eolent-feed"
-          (cd "$RUNNER_TEMP" && dotnet tool install Eolent.Cli --tool-path "$tools" --add-source "$feed" --version "$version" && dotnet tool install dotnet-ef --tool-path "$tools")
+          version=$(sed -n 's:.*<EolentVersion>\(.*\)</EolentVersion>.*:\1:p' Directory.Packages.props | head -n 1)
+          # from a folder outside the repository: the application's own nuget.config does not allow --add-source and maps nothing else
+          tools="$PWD/.cache/tools"
+          (cd "$RUNNER_TEMP" && dotnet tool install Eolent.Cli --tool-path "$tools" --version "$version" && dotnet tool install dotnet-ef --tool-path "$tools")
       - name: Build (warnings are errors)
         run: |
           source .cache/eolent-env.sh
           sln=$(ls *.slnx *.sln | head -n 1)
-          # Until the packages are on nuget.org they are built here, and a rebuilt package has another content hash than the one in a committed lock file: the locks are regenerated.
-          find . -name packages.lock.json -not -path './.cache/*' -delete
-          dotnet restore "$sln"
+          # The lock files are committed and the restore holds to them: a published package has one content hash.
+          dotnet restore "$sln" --locked-mode
           dotnet build "$sln" --no-restore -c Release -warnaserror
       - name: Start the application, PostgreSQL and the host (dev/up.sh)
         run: |
@@ -93,4 +91,4 @@ jobs:
         if: hashFiles('deploy/check.sh') != ''
         run: |
           source .cache/eolent-env.sh
-          NUGET_FEED="$PWD/build/eolent-feed" HURL_DIR="$PWD/.cache/realworld/specs/api/hurl" bash deploy/check.sh
+          HURL_DIR="$PWD/.cache/realworld/specs/api/hurl" bash deploy/check.sh

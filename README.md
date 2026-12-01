@@ -62,7 +62,6 @@ web/                             the admin: Eolent's web template (React, @eolen
 site/                            the public Conduit site: Vite, React 19, TanStack Router and Query, the shared RealWorld stylesheet
 deploy/                          the Compose stack, its check, backup and restore scripts
 dev/                             the development scripts
-.nuget-feed/, site/kit/, web/kit/   the Eolent packages (NuGet and npm) while they are not published
 ```
 
 ## Two surfaces over one domain
