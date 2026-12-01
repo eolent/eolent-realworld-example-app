@@ -1,15 +1,15 @@
 # The image of the RealWorld host (docs/plans/deployment-kit.md of eolent-dotnet). Build it from the folder of the solution:  docker build -t realworld-host .
-# The Eolent packages come from the sources of nuget.config (nuget.org, or a local feed that is inside this folder when the packages are not published yet).
+# The Eolent packages come from nuget.org, like every other package (nuget.config).
 
-# The files that decide a restore (projects, lock files, Directory.*.props, nuget.config, the local feed folder) are picked out first, so that an edit of code does not restore the packages again.
+# The files that decide a restore (projects, lock files, Directory.*.props, nuget.config) are picked out first, so that an edit of code does not restore the packages again.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS inputs
 WORKDIR /ctx
 COPY . .
-RUN mkdir /inputs && find . -type f \( -name '*.csproj' -o -name 'packages.lock.json' -o -name 'Directory.*.props' -o -name 'Directory.*.targets' -o -name 'global.json' -o -name 'nuget.config' -o -path './.nuget-feed/*' \) -exec cp --parents {} /inputs \;
+RUN mkdir /inputs && find . -type f \( -name '*.csproj' -o -name 'packages.lock.json' -o -name 'Directory.*.props' -o -name 'Directory.*.targets' -o -name 'global.json' -o -name 'nuget.config' \) -exec cp --parents {} /inputs \;
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-# Lock files are committed (`dotnet restore` writes them) and the restore holds to them. When the Eolent packages are not published yet, nuget.config names a feed folder inside this folder (.nuget-feed).
+# Lock files are committed (`dotnet restore` writes them) and the restore holds to them.
 COPY --from=inputs /inputs ./
 RUN dotnet restore src/RealWorld.Host -p:RestoreLockedMode=true
 COPY . .

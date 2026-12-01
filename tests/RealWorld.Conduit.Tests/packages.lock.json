@@ -64,6 +64,11 @@
         "resolved": "8.0.0",
         "contentHash": "+nmYgGQVhGXmvQd+AMYILZGTxOP4J9tOR3KbjoxMDDICRrSzHYB9v1aRRVnXkD1ZeBapscFWIf5B/ck3p9R1mg=="
       },
+      "Microsoft.Bcl.Cryptography": {
+        "type": "Transitive",
+        "resolved": "10.0.2",
+        "contentHash": "LG9Yll3B5aNpxv0+D47g6LiOiKBIlodhcHdQwcYzo8VeexFLGqx5ymetmA2aBRyo9cCcWsQWrFsdbsr8LvmWDw=="
+      },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
         "resolved": "17.14.1",
@@ -213,6 +218,54 @@
         "resolved": "10.0.15",
         "contentHash": "NjzLiZ1/bYx8VwLqHxNnCfDTQQbCY7P1dwT7JM5FiANiaSfI6UKHi0/sla+jyRbOIbPAMJkhWQ/9pH3tMf+IrQ=="
       },
+      "Microsoft.IdentityModel.Abstractions": {
+        "type": "Transitive",
+        "resolved": "8.19.2",
+        "contentHash": "HJbo/lnSfNHUfphPRT910poQc4T2/9+8svFLvzuaYHGAOJ2Tu+oEDqpX0BVP3BJ4OuUM1kylEKyaiX2fCAK3Cw=="
+      },
+      "Microsoft.IdentityModel.JsonWebTokens": {
+        "type": "Transitive",
+        "resolved": "8.19.2",
+        "contentHash": "ui3fuBT4fs8kdKfBthI4NzLYIBIneEVS8UrL1JVBzAn80UiKmngBBi0BEByE7n/9c+EElcfFlCMFFTqpkBSLNA==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Tokens": "8.19.2"
+        }
+      },
+      "Microsoft.IdentityModel.Logging": {
+        "type": "Transitive",
+        "resolved": "8.19.2",
+        "contentHash": "r5YLDIxGOnkVJHrqXv/iD1FM1CgGrQOdriXuvuWvTPmKbnGANhEysq9XKmN6IHjf2a+9bAGEpnoRBsAQlvJU5w==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Abstractions": "8.19.2"
+        }
+      },
+      "Microsoft.IdentityModel.Protocols": {
+        "type": "Transitive",
+        "resolved": "8.19.2",
+        "contentHash": "sGxSsSrZXNmca6D+jHH2rVRyo2nNRd/g4H9CFbPmLLq0xgoH1U0orLWE5minfijw7+zq49tBs7txenbfAErRoQ==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Tokens": "8.19.2"
+        }
+      },
+      "Microsoft.IdentityModel.Protocols.OpenIdConnect": {
+        "type": "Transitive",
+        "resolved": "8.19.2",
+        "contentHash": "1XOcyY36cVymzE3qKdzKaUEZ4Pzt7ZpSa14JZoPPK1NLFUkQDs85TCqpV6XDo0YjFXj6nVK00AfOHppjghjhtw==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Protocols": "8.19.2",
+          "System.IdentityModel.Tokens.Jwt": "8.19.2"
+        }
+      },
+      "Microsoft.IdentityModel.Tokens": {
+        "type": "Transitive",
+        "resolved": "8.19.2",
+        "contentHash": "GtPC1S02uH1gOO4fQ+zRysIicKmEXaYFP8PIkdJYXqMyruYhopre4ozVHp0XiDSA0+GJvOZH9prxCPvgBMg4Ww==",
+        "dependencies": {
+          "Microsoft.Bcl.Cryptography": "10.0.2",
+          "Microsoft.Extensions.Logging.Abstractions": "8.0.0",
+          "Microsoft.IdentityModel.Logging": "8.19.2"
+        }
+      },
       "Microsoft.TestPlatform.ObjectModel": {
         "type": "Transitive",
         "resolved": "17.14.1",
@@ -231,6 +284,15 @@
         "type": "Transitive",
         "resolved": "13.0.3",
         "contentHash": "HrC5BXdl00IP9zeV+0Z848QWPAoCr9P3bDEZguI+gkLcBKAOxix/tLEAAHC+UvDNPv4a2d18lOReHMOagPa+zQ=="
+      },
+      "System.IdentityModel.Tokens.Jwt": {
+        "type": "Transitive",
+        "resolved": "8.19.2",
+        "contentHash": "gqhDC/icByKEutygpr+OFgAmjwTVowyzFjWB8K0q1ww8uFj5a1BQNL+QvijUl9uhq4p8OdDwcAIrjVC+eC9FVA==",
+        "dependencies": {
+          "Microsoft.IdentityModel.JsonWebTokens": "8.19.2",
+          "Microsoft.IdentityModel.Tokens": "8.19.2"
+        }
       },
       "xunit.abstractions": {
         "type": "Transitive",
@@ -285,8 +347,8 @@
       "realworld.conduit.api": {
         "type": "Project",
         "dependencies": {
-          "Eolent.Kernel": "[0.1.0-alpha.0, )",
-          "Eolent.Kernel.AspNetCore": "[0.1.0-alpha.0, )",
+          "Eolent.Kernel": "[0.1.0-alpha.1, )",
+          "Eolent.Kernel.AspNetCore": "[0.1.0-alpha.1, )",
           "RealWorld.Conduit.Application": "[1.0.0, )",
           "RealWorld.Conduit.Contracts": "[1.0.0, )",
           "RealWorld.Conduit.Infrastructure": "[1.0.0, )"
@@ -295,8 +357,8 @@
       "realworld.conduit.application": {
         "type": "Project",
         "dependencies": {
-          "Eolent.Kernel": "[0.1.0-alpha.0, )",
-          "Eolent.Kernel.Validation": "[0.1.0-alpha.0, )",
+          "Eolent.Kernel": "[0.1.0-alpha.1, )",
+          "Eolent.Kernel.Validation": "[0.1.0-alpha.1, )",
           "RealWorld.Conduit.Contracts": "[1.0.0, )",
           "RealWorld.Conduit.Domain": "[1.0.0, )"
         }
@@ -307,13 +369,13 @@
       "realworld.conduit.domain": {
         "type": "Project",
         "dependencies": {
-          "Eolent.Kernel": "[0.1.0-alpha.0, )"
+          "Eolent.Kernel": "[0.1.0-alpha.1, )"
         }
       },
       "realworld.conduit.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "Eolent.Kernel.Data": "[0.1.0-alpha.0, )",
+          "Eolent.Kernel.Data": "[0.1.0-alpha.1, )",
           "RealWorld.Conduit.Application": "[1.0.0, )",
           "RealWorld.Conduit.Contracts": "[1.0.0, )",
           "RealWorld.Conduit.Domain": "[1.0.0, )"
@@ -321,9 +383,9 @@
       },
       "Eolent.Kernel": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-alpha.0, )",
-        "resolved": "0.1.0-alpha.0",
-        "contentHash": "6YbolNHjcve4swkAGrddzLYQnhd5IJZLN0ylBhoqbR9ZOmHuEEQPa934ckm7KVKoPW57jOouIw46qLdpMPY5yg==",
+        "requested": "[0.1.0-alpha.1, )",
+        "resolved": "0.1.0-alpha.1",
+        "contentHash": "FRqP/QRmvjkMyw4X1SUfCca8pO7gJG+xuHIdakaf1zLBOerBt4/0kmBBMQURyU2GQyZvVVAd9ISiOEmIoDhpng==",
         "dependencies": {
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
           "MessageFormat": "8.0.0",
@@ -335,22 +397,23 @@
       },
       "Eolent.Kernel.AspNetCore": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-alpha.0, )",
-        "resolved": "0.1.0-alpha.0",
-        "contentHash": "2WH1jB61MAFucVggI6ouUCRyW9hLeK/SI531EeF99S479+/Jw4v/8BrMzQaz33Jzuhsg1qJ/pScWabugd03z/Q==",
+        "requested": "[0.1.0-alpha.1, )",
+        "resolved": "0.1.0-alpha.1",
+        "contentHash": "mqnv7lRgWrdgbbh/qUkQ9ihi3cpLRVVGXu37nzEvEfMrd2stcBT6zXkbfLoi972Swq+G04THNNgEeM++mBxU2Q==",
         "dependencies": {
-          "Eolent.Kernel": "0.1.0-alpha.0",
+          "Eolent.Kernel": "0.1.0-alpha.1",
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
-          "MessageFormat": "8.0.0"
+          "MessageFormat": "8.0.0",
+          "Microsoft.AspNetCore.Authentication.JwtBearer": "10.0.15"
         }
       },
       "Eolent.Kernel.Data": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-alpha.0, )",
-        "resolved": "0.1.0-alpha.0",
-        "contentHash": "rQXTUFIsdHgGE4DU8PtQx9pkM5ALDTYBh0VAAdP+OjL5rZuro10VSITA77KF6N8OwX+sXMjUReu7jchyGSsO5g==",
+        "requested": "[0.1.0-alpha.1, )",
+        "resolved": "0.1.0-alpha.1",
+        "contentHash": "DzKNjuR8GppQ5POuCZj2cAmZ6DEnkFT9mqOpGjvvlPfYC7eBIoSoRKnpJNnyqSEYV3q2t5Dp1AEk13ddMQ5r9Q==",
         "dependencies": {
-          "Eolent.Kernel": "0.1.0-alpha.0",
+          "Eolent.Kernel": "0.1.0-alpha.1",
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
           "MessageFormat": "8.0.0",
           "Microsoft.EntityFrameworkCore": "10.0.15",
@@ -363,11 +426,11 @@
       },
       "Eolent.Kernel.Validation": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-alpha.0, )",
-        "resolved": "0.1.0-alpha.0",
-        "contentHash": "1Vy0u+Uyni/wyZwlS3qslsL548KuZ6MDmJ5iqLUUCMYkAx03u8izD3dwoZ/NkZZpdStT6FZeJE9dty/1rdpYQA==",
+        "requested": "[0.1.0-alpha.1, )",
+        "resolved": "0.1.0-alpha.1",
+        "contentHash": "cxGbReXjscaVWs+JlAyj+T+qyzcoQ4MHJ/Fin4fwJQewbl8EN7FcUldCvbLy5h9OdH402E4oaCQx5shvwuQWHQ==",
         "dependencies": {
-          "Eolent.Kernel": "0.1.0-alpha.0",
+          "Eolent.Kernel": "0.1.0-alpha.1",
           "FluentValidation": "12.2.0",
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
           "MessageFormat": "8.0.0",
@@ -375,6 +438,15 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15",
           "Microsoft.Extensions.Hosting.Abstractions": "10.0.15",
           "Microsoft.Extensions.Logging.Abstractions": "10.0.15"
+        }
+      },
+      "Microsoft.AspNetCore.Authentication.JwtBearer": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.15, )",
+        "resolved": "10.0.15",
+        "contentHash": "Y8VbPrQuABpTkMrqO/K2URdfqBBheri/YDcB+sO530arpqsy7vsd/go/YfEP8XaRkACWPQV2gPxedl7dnxp0zg==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Protocols.OpenIdConnect": "8.19.2"
         }
       }
     }

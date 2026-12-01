@@ -73,3 +73,7 @@ A short log, newest last. Each deviation from "What is decided" of the brief, ea
 
 - One e2e test (`xss-security`, "javascript protocol in src") was flaky once: its `POST /api/users` from the test runner timed out after 5 s and passed on the retry; the host logged nothing slow. The final full run (140 tests) had no flaky test; not reproduced.
 - The conformance tests that need a host principal *with* the tenant-switch permission are skipped (this application has no host operators).
+
+## Switch to the published packages (by hand, 2026-12-01; see PROVENANCE.md)
+
+This section supersedes the lines above that say the Eolent NuGet packages are in `.nuget-feed/` (with `nuget.config`) and the kit tarballs in `web/kit/` and `site/kit/` (FINDINGS F20, F23, F24 describe what was needed before publication and stay as the agent wrote them). The packages are `0.1.0-alpha.1` from nuget.org and npm; `nuget.config` maps nothing else. `Eolent.Audit` now brings `Microsoft.AspNetCore.Authentication.JwtBearer` 10.0.15 in transitively (the lock files show it; the application already pins that version). No source change was needed.

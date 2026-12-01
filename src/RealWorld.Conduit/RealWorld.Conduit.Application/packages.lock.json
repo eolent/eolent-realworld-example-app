@@ -4,9 +4,9 @@
     "net10.0": {
       "Eolent.Architecture": {
         "type": "Direct",
-        "requested": "[0.1.0-alpha.0, )",
-        "resolved": "0.1.0-alpha.0",
-        "contentHash": "2+O/lOPyiH88aeUPbAiA0zwO8wSmw9u4+ZP0EDP793gYwQAOKiXSbyhkzxgrTDrDu7ZBYQrhTCX3HaC/e6aywQ==",
+        "requested": "[0.1.0-alpha.1, )",
+        "resolved": "0.1.0-alpha.1",
+        "contentHash": "+ygIPk5s639IdbqPYax4ZRtwL4seZ0kOFtEZGBi3l6T83RlA8BuyIGx9Cg3dKb8OjM04mHwn8au2pmTAVEw84Q==",
         "dependencies": {
           "Microsoft.CodeAnalysis.BannedApiAnalyzers": "5.6.0",
           "NetArchTest.Rules": "1.3.2"
@@ -14,9 +14,9 @@
       },
       "Eolent.Kernel": {
         "type": "Direct",
-        "requested": "[0.1.0-alpha.0, )",
-        "resolved": "0.1.0-alpha.0",
-        "contentHash": "6YbolNHjcve4swkAGrddzLYQnhd5IJZLN0ylBhoqbR9ZOmHuEEQPa934ckm7KVKoPW57jOouIw46qLdpMPY5yg==",
+        "requested": "[0.1.0-alpha.1, )",
+        "resolved": "0.1.0-alpha.1",
+        "contentHash": "FRqP/QRmvjkMyw4X1SUfCca8pO7gJG+xuHIdakaf1zLBOerBt4/0kmBBMQURyU2GQyZvVVAd9ISiOEmIoDhpng==",
         "dependencies": {
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
           "MessageFormat": "8.0.0",
@@ -28,11 +28,11 @@
       },
       "Eolent.Kernel.Validation": {
         "type": "Direct",
-        "requested": "[0.1.0-alpha.0, )",
-        "resolved": "0.1.0-alpha.0",
-        "contentHash": "1Vy0u+Uyni/wyZwlS3qslsL548KuZ6MDmJ5iqLUUCMYkAx03u8izD3dwoZ/NkZZpdStT6FZeJE9dty/1rdpYQA==",
+        "requested": "[0.1.0-alpha.1, )",
+        "resolved": "0.1.0-alpha.1",
+        "contentHash": "cxGbReXjscaVWs+JlAyj+T+qyzcoQ4MHJ/Fin4fwJQewbl8EN7FcUldCvbLy5h9OdH402E4oaCQx5shvwuQWHQ==",
         "dependencies": {
-          "Eolent.Kernel": "0.1.0-alpha.0",
+          "Eolent.Kernel": "0.1.0-alpha.1",
           "FluentValidation": "12.2.0",
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
           "MessageFormat": "8.0.0",
@@ -199,7 +199,7 @@
       "realworld.conduit.domain": {
         "type": "Project",
         "dependencies": {
-          "Eolent.Kernel": "[0.1.0-alpha.0, )"
+          "Eolent.Kernel": "[0.1.0-alpha.1, )"
         }
       }
     }

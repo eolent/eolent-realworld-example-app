@@ -27,5 +27,5 @@ https://github.com/realworld-apps/realworld/blob/main/LICENSE before redistribut
 
 site/openapi/realworld.yml is the RealWorld API description of the same commit (the site's client is typed from it); the same licence applies.
 
-The Eolent packages (src: NuGet packages in .nuget-feed/, site/kit and web/kit: npm tarballs) are Apache-2.0 (their package metadata). The dependencies of the public site
+The Eolent packages (NuGet packages from nuget.org for the host, npm packages from npmjs.com for web/ and site/) are Apache-2.0 (their package metadata). The dependencies of the public site
 and their licences are listed in site/THIRD-PARTY.md.
