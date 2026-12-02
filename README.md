@@ -96,4 +96,4 @@ A moderator holds the member set plus the moderator rows. Accounts are made by r
 
 ## Licence
 
-Apache License 2.0 ([LICENSE](LICENSE)); the two files of the RealWorld project that this repository ships keep their MIT licence ([NOTICE](NOTICE)).
+Apache License 2.0 ([LICENSE](LICENSE)); the two files of the RealWorld project that this repository ships are the RealWorld project's, distributed under its MIT licence; [NOTICE](NOTICE) has the text and says what is still to be checked against the upstream licence file.
