@@ -19,3 +19,10 @@ The runs above built the application against `0.1.0-alpha.0` packages that were 
 - `EolentVersion` `0.1.0-alpha.0` to `0.1.0-alpha.1`; `nuget.config` names nuget.org only; the committed feeds and tarballs are removed; `@eolent/*` in `web/package.json` and `site/package.json` are `0.1.0-alpha.1` from npm; the lock files (`packages.lock.json`, `package-lock.json`) are regenerated; the Dockerfiles, CI and the documents that named the feeds say nuget.org and npm.
 - **No source file of the application changed.** The only breaking change of the `0.1.0-alpha.1` changelog concerns the identity module, which this application does not use; the build (warnings as errors), the unit, architecture and integration tests, `--manifests=check`, the 13 Hurl files, the conformance suite, the admin and site checks, the 140 Playwright tests and the Compose check all pass on the published packages.
 - The agent runs were not repeated on the published packages; a new baseline of runs against them is planned in the harness repository (`docs/plans/published-packages.md`).
+
+## Change by hand: `0.1.0-alpha.2` (2026-12-02)
+
+`0.1.0-alpha.2` was published on 2026-12-02 (30 packages on nuget.org, the seven `@eolent/*` kit packages on npm). The application moves to it by hand, as the step above did, not as an agent run's intervention:
+
+- `EolentVersion` `0.1.0-alpha.1` to `0.1.0-alpha.2`; `@eolent/*` in `web/package.json` and `site/package.json` are `0.1.0-alpha.2`; the lock files and `site/THIRD-PARTY.md` are regenerated. Nothing else changed: **no source file of the application is touched**. The `0.1.0-alpha.2` changelog of `eolent-dotnet` lists no breaking change (the kernel, the modules and the HTTP contract are unchanged); what it fixes is the template package, which this application does not use.
+- Checked on the machine that made the change: `dotnet restore --locked-mode` and the build with warnings as errors, and `npm ci`, the type check, the tests and the build of `web/` and `site/`. The rest (the integration tests, `--manifests=check`, the Hurl files, the Playwright tests, the Compose check) is the CI of the pull request that made this change.

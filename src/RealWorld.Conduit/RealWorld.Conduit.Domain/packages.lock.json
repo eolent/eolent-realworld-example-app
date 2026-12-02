@@ -4,9 +4,9 @@
     "net10.0": {
       "Eolent.Architecture": {
         "type": "Direct",
-        "requested": "[0.1.0-alpha.1, )",
-        "resolved": "0.1.0-alpha.1",
-        "contentHash": "+ygIPk5s639IdbqPYax4ZRtwL4seZ0kOFtEZGBi3l6T83RlA8BuyIGx9Cg3dKb8OjM04mHwn8au2pmTAVEw84Q==",
+        "requested": "[0.1.0-alpha.2, )",
+        "resolved": "0.1.0-alpha.2",
+        "contentHash": "Q6NFpD0luQ1OLRyjJb9bmYn8iX2AAMAgAD9TK09YpALO9rjs+VH83AbbOdenq6Avcmz0PKQAgke7nY0IYrZIAQ==",
         "dependencies": {
           "Microsoft.CodeAnalysis.BannedApiAnalyzers": "5.6.0",
           "NetArchTest.Rules": "1.3.2"
@@ -14,9 +14,9 @@
       },
       "Eolent.Kernel": {
         "type": "Direct",
-        "requested": "[0.1.0-alpha.1, )",
-        "resolved": "0.1.0-alpha.1",
-        "contentHash": "FRqP/QRmvjkMyw4X1SUfCca8pO7gJG+xuHIdakaf1zLBOerBt4/0kmBBMQURyU2GQyZvVVAd9ISiOEmIoDhpng==",
+        "requested": "[0.1.0-alpha.2, )",
+        "resolved": "0.1.0-alpha.2",
+        "contentHash": "os7R/wGI7/rcwU/Da120mxFBnfwnsMOXuPRbRzZdMJNAP0gEeZS17CZIt5H0/AlZAs0cTwy5vMmf1UmrB/tthA==",
         "dependencies": {
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
           "MessageFormat": "8.0.0",
