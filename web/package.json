@@ -12,10 +12,10 @@
     "api:generate": "node scripts/generate-api.mjs"
   },
   "dependencies": {
-    "@eolent/api-client": "0.1.0-alpha.1",
-    "@eolent/core": "0.1.0-alpha.1",
-    "@eolent/shell": "0.1.0-alpha.1",
-    "@eolent/ui": "0.1.0-alpha.1",
+    "@eolent/api-client": "0.2.0-alpha.1",
+    "@eolent/core": "0.2.0-alpha.1",
+    "@eolent/shell": "0.2.0-alpha.1",
+    "@eolent/ui": "0.2.0-alpha.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

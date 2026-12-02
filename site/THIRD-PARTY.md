@@ -10,8 +10,8 @@ The shared Conduit stylesheet (`public/styles.css`) and the default avatar (`pub
 
 | Package | Version | Licence |
 |---|---|---|
-| @eolent/api-client | 0.1.0-alpha.1 | Apache-2.0 |
-| @eolent/core | 0.1.0-alpha.1 | Apache-2.0 |
+| @eolent/api-client | 0.2.0-alpha.1 | Apache-2.0 |
+| @eolent/core | 0.2.0-alpha.1 | Apache-2.0 |
 | @tanstack/history | 1.162.5 | MIT |
 | @tanstack/query-core | 5.108.4 | MIT |
 | @tanstack/react-query | 5.108.4 | MIT |
@@ -22,11 +22,11 @@ The shared Conduit stylesheet (`public/styles.css`) and the default avatar (`pub
 | @types/react | 19.3.0 | MIT |
 | cookie-es | 3.1.1 | MIT |
 | csstype | 3.2.4 | MIT |
-| isbot | 5.2.4 | Unlicense |
+| isbot | 5.2.5 | Unlicense |
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
 | scheduler | 0.28.0 | MIT |
-| seroval | 1.8.2 | MIT |
+| seroval | 1.8.3 | MIT |
 | seroval-plugins | 1.8.0 | MIT |
 | use-sync-external-store | 1.7.0 | MIT |
 
@@ -136,7 +136,7 @@ The shared Conduit stylesheet (`public/styles.css`) and the default avatar (`pub
 | lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 |
 | lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 |
 | lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 |
-| lru-cache | 11.5.3 | BlueOak-1.0.0 |
+| lru-cache | 11.5.4 | BlueOak-1.0.0 |
 | lz-string | 1.5.0 | MIT |
 | magic-string | 1.4.5 | MIT |
 | mdn-data | 2.27.1 | CC0-1.0 |
@@ -157,15 +157,15 @@ The shared Conduit stylesheet (`public/styles.css`) and the default avatar (`pub
 | require-from-string | 2.0.2 | MIT |
 | rolldown | 1.2.19 | MIT |
 | saxes | 6.0.0 | ISC |
-| source-map-js | 1.2.4 | BSD-3-Clause |
+| source-map-js | 1.3.0 | BSD-3-Clause |
 | std-env | 4.3.0 | MIT |
 | supports-color | 10.2.2 | MIT |
 | symbol-tree | 3.2.4 | MIT |
 | tinybench | 6.2.5 | MIT |
 | tinyexec | 1.4.0 | MIT |
 | tinyglobby | 0.2.17 | MIT |
-| tldts | 7.6.2 | MIT |
-| tldts-core | 7.6.2 | MIT |
+| tldts | 7.6.4 | MIT |
+| tldts-core | 7.6.4 | MIT |
 | tough-cookie | 6.1.0 | BSD-3-Clause |
 | tr46 | 6.0.0 | MIT |
 | tslib | 2.9.1 | 0BSD |

@@ -235,8 +235,8 @@
       "realworld.conduit.api": {
         "type": "Project",
         "dependencies": {
-          "Eolent.Kernel": "[0.1.0-alpha.1, )",
-          "Eolent.Kernel.AspNetCore": "[0.1.0-alpha.1, )",
+          "Eolent.Kernel": "[0.2.0-alpha.1, )",
+          "Eolent.Kernel.AspNetCore": "[0.2.0-alpha.1, )",
           "RealWorld.Conduit.Application": "[1.0.0, )",
           "RealWorld.Conduit.Contracts": "[1.0.0, )",
           "RealWorld.Conduit.Infrastructure": "[1.0.0, )"
@@ -245,8 +245,8 @@
       "realworld.conduit.application": {
         "type": "Project",
         "dependencies": {
-          "Eolent.Kernel": "[0.1.0-alpha.1, )",
-          "Eolent.Kernel.Validation": "[0.1.0-alpha.1, )",
+          "Eolent.Kernel": "[0.2.0-alpha.1, )",
+          "Eolent.Kernel.Validation": "[0.2.0-alpha.1, )",
           "RealWorld.Conduit.Contracts": "[1.0.0, )",
           "RealWorld.Conduit.Domain": "[1.0.0, )"
         }
@@ -257,13 +257,13 @@
       "realworld.conduit.domain": {
         "type": "Project",
         "dependencies": {
-          "Eolent.Kernel": "[0.1.0-alpha.1, )"
+          "Eolent.Kernel": "[0.2.0-alpha.1, )"
         }
       },
       "realworld.conduit.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "Eolent.Kernel.Data": "[0.1.0-alpha.1, )",
+          "Eolent.Kernel.Data": "[0.2.0-alpha.1, )",
           "RealWorld.Conduit.Application": "[1.0.0, )",
           "RealWorld.Conduit.Contracts": "[1.0.0, )",
           "RealWorld.Conduit.Domain": "[1.0.0, )"
@@ -271,9 +271,9 @@
       },
       "Eolent.Kernel": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-alpha.1, )",
-        "resolved": "0.1.0-alpha.1",
-        "contentHash": "FRqP/QRmvjkMyw4X1SUfCca8pO7gJG+xuHIdakaf1zLBOerBt4/0kmBBMQURyU2GQyZvVVAd9ISiOEmIoDhpng==",
+        "requested": "[0.2.0-alpha.1, )",
+        "resolved": "0.2.0-alpha.1",
+        "contentHash": "NDKHTQCpn2IBC5wkz3Z8gn8xy7JByTx0PuIyWXhnW2ar/0cu2lf8r8SEmIXA05+3m2s7japFtJ4xZ2eciDlmUw==",
         "dependencies": {
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
           "MessageFormat": "8.0.0",
@@ -285,11 +285,11 @@
       },
       "Eolent.Kernel.AspNetCore": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-alpha.1, )",
-        "resolved": "0.1.0-alpha.1",
-        "contentHash": "mqnv7lRgWrdgbbh/qUkQ9ihi3cpLRVVGXu37nzEvEfMrd2stcBT6zXkbfLoi972Swq+G04THNNgEeM++mBxU2Q==",
+        "requested": "[0.2.0-alpha.1, )",
+        "resolved": "0.2.0-alpha.1",
+        "contentHash": "zLtZDryBax82G6iJQf4sx4EmLZilk2N3rC93F0ItQdDIoUnLaMuq+pX8Kl7VDXumeeW6G5Jkm7kQFJ/9fLlNpg==",
         "dependencies": {
-          "Eolent.Kernel": "0.1.0-alpha.1",
+          "Eolent.Kernel": "0.2.0-alpha.1",
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
           "MessageFormat": "8.0.0",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "10.0.15"
@@ -297,11 +297,11 @@
       },
       "Eolent.Kernel.Data": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-alpha.1, )",
-        "resolved": "0.1.0-alpha.1",
-        "contentHash": "DzKNjuR8GppQ5POuCZj2cAmZ6DEnkFT9mqOpGjvvlPfYC7eBIoSoRKnpJNnyqSEYV3q2t5Dp1AEk13ddMQ5r9Q==",
+        "requested": "[0.2.0-alpha.1, )",
+        "resolved": "0.2.0-alpha.1",
+        "contentHash": "NAsBGCmp8QgxCG8JYJQkADnhDF4Y9nK+w4KeidR7+lIyi1CiIi38DkODI5ax/fUauVos2Jnp86bmk1Sm+YllAw==",
         "dependencies": {
-          "Eolent.Kernel": "0.1.0-alpha.1",
+          "Eolent.Kernel": "0.2.0-alpha.1",
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
           "MessageFormat": "8.0.0",
           "Microsoft.EntityFrameworkCore": "10.0.15",
@@ -314,11 +314,11 @@
       },
       "Eolent.Kernel.Validation": {
         "type": "CentralTransitive",
-        "requested": "[0.1.0-alpha.1, )",
-        "resolved": "0.1.0-alpha.1",
-        "contentHash": "cxGbReXjscaVWs+JlAyj+T+qyzcoQ4MHJ/Fin4fwJQewbl8EN7FcUldCvbLy5h9OdH402E4oaCQx5shvwuQWHQ==",
+        "requested": "[0.2.0-alpha.1, )",
+        "resolved": "0.2.0-alpha.1",
+        "contentHash": "bQwvFUT5Df+mlRrGjLztDKYh2eS8iSqT1G1vYlvuJGojOrgae5NEPkFyf0uw85fSSw7qUqs8c4nhrUXeExEWxA==",
         "dependencies": {
-          "Eolent.Kernel": "0.1.0-alpha.1",
+          "Eolent.Kernel": "0.2.0-alpha.1",
           "FluentValidation": "12.2.0",
           "LateApexEarlySpeed.Json.Schema": "5.0.0",
           "MessageFormat": "8.0.0",
