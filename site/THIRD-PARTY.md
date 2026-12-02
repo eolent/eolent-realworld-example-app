@@ -10,8 +10,8 @@ The shared Conduit stylesheet (`public/styles.css`) and the default avatar (`pub
 
 | Package | Version | Licence |
 |---|---|---|
-| @eolent/api-client | 0.1.0-alpha.2 | Apache-2.0 |
-| @eolent/core | 0.1.0-alpha.2 | Apache-2.0 |
+| @eolent/api-client | 0.2.0-alpha.1 | Apache-2.0 |
+| @eolent/core | 0.2.0-alpha.1 | Apache-2.0 |
 | @tanstack/history | 1.162.5 | MIT |
 | @tanstack/query-core | 5.108.4 | MIT |
 | @tanstack/react-query | 5.108.4 | MIT |
