@@ -93,3 +93,7 @@ A moderator holds the member set plus the moderator rows. Accounts are made by r
 - The shared Conduit stylesheet (`site/public/styles.css`) and the default avatar (`site/public/default-avatar.svg`) are from the RealWorld project and MIT-licensed; they are shipped with their notice in [NOTICE](NOTICE).
 - Every dependency of the public site is listed with its licence in [site/THIRD-PARTY.md](site/THIRD-PARTY.md) (`npm run licenses` in `site/` regenerates it).
 - The Eolent packages are Apache-2.0.
+
+## Licence
+
+Apache License 2.0 ([LICENSE](LICENSE)); the two files of the RealWorld project that this repository ships are the RealWorld project's, distributed under its MIT licence; [NOTICE](NOTICE) has the text and says what is still to be checked against the upstream licence file.
